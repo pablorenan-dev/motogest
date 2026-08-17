@@ -1,4 +1,4 @@
-# 🏍️ MotoGest
+# MotoGest
 
 Sistema de gestão para pequenas e médias oficinas de motos.
 
