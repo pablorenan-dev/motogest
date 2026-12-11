@@ -20,14 +20,15 @@ const SQL_SERVICOS_BASE = (idOrg) => [`SELECT
                 ), '[]') AS contatos`, idOrg];
 
 export const getServicos = async (req, res) => {
-    const { idOrganizacao } = req.params;
+    const { idOrganizacao } = req.usuario;
+    if (req.params.idOrganizacao !== String(idOrganizacao)) return res.status(403).json({ error: 'Organização inválida.' });
     const [baseSelect, param] = SQL_SERVICOS_BASE(idOrganizacao);
     try {
         const result = await pool.query(
             `${baseSelect},
                 COALESCE((
                     SELECT json_agg(json_build_object('idproduto', p.idproduto, 'nomeproduto', p.nomeproduto, 'quantidade', sp.quantidade))
-                    FROM servico_produto sp JOIN produto p ON sp.idproduto::text = p.idproduto::text WHERE sp.idservico::text = s.idservico::text
+                    FROM servico_produto sp JOIN produto p ON sp.idproduto::text = p.idproduto::text WHERE sp.idservico::text = s.idservico::text AND p.idorganizacao = s.idorganizacao
                 ), '[]') AS produtos
             FROM servico s WHERE s.idorganizacao = $1 ORDER BY s.dataentrada DESC`,
             [param]
@@ -210,10 +211,10 @@ export const getServicoPorId = async (req, res) => {
             `${baseSelect},
                 COALESCE((
                     SELECT json_agg(json_build_object('idproduto', p.idproduto, 'nomeproduto', p.nomeproduto, 'quantidade', sp.quantidade))
-                    FROM servico_produto sp JOIN produto p ON sp.idproduto::text = p.idproduto::text WHERE sp.idservico::text = s.idservico::text
+                    FROM servico_produto sp JOIN produto p ON sp.idproduto::text = p.idproduto::text WHERE sp.idservico::text = s.idservico::text AND p.idorganizacao = s.idorganizacao
                 ), '[]') AS produtos
-            FROM servico s WHERE s.idservico = $1`,
-            [idServico]
+            FROM servico s WHERE s.idservico = $1 AND s.idorganizacao = $2`,
+            [idServico, req.usuario.idOrganizacao]
         );
         if (result.rows.length === 0) return res.status(404).json({ error: 'Serviço não encontrado.' });
         return res.status(200).json(result.rows[0]);
@@ -221,8 +222,8 @@ export const getServicoPorId = async (req, res) => {
         if (error.code === '42P01') {
             try {
                 const result = await pool.query(
-                    `${baseSelect}, '[]'::json AS produtos FROM servico s WHERE s.idservico = $1`,
-                    [idServico]
+                    `${baseSelect}, '[]'::json AS produtos FROM servico s WHERE s.idservico = $1 AND s.idorganizacao = $2`,
+                    [idServico, req.usuario.idOrganizacao]
                 );
                 if (result.rows.length === 0) return res.status(404).json({ error: 'Serviço não encontrado.' });
                 return res.status(200).json(result.rows[0]);
@@ -235,13 +236,15 @@ export const getServicoPorId = async (req, res) => {
 
 export const vincularProduto = async (req, res) => {
     const { idServico, idProduto } = req.params;
-    const { quantidade } = req.body;
+    const quantidade = req.body?.quantidade ?? 1;
     try {
-        await pool.query(
-            `INSERT INTO servico_produto (idservico, idproduto, quantidade) VALUES ($1, $2, $3)
+        const result = await pool.query(
+            `INSERT INTO servico_produto (idservico, idproduto, quantidade) SELECT s.idservico::text, p.idproduto::text, $3 FROM servico s JOIN produto p ON p.idorganizacao = s.idorganizacao
+             WHERE s.idservico = $1 AND p.idproduto = $2 AND s.idorganizacao = $4
              ON CONFLICT (idservico, idproduto) DO UPDATE SET quantidade = $3`,
-            [idServico, idProduto, quantidade || 1]
+            [idServico, idProduto, quantidade, req.usuario.idOrganizacao]
         );
+        if (!result.rowCount) return res.status(404).json({ error: 'Serviço ou produto não encontrado.' });
         return res.status(201).json({ message: 'Produto vinculado ao serviço com sucesso.' });
     } catch (error) {
         console.error(error);
@@ -252,10 +255,12 @@ export const vincularProduto = async (req, res) => {
 export const desvincularProduto = async (req, res) => {
     const { idServico, idProduto } = req.params;
     try {
-        await pool.query(
-            'DELETE FROM servico_produto WHERE idservico = $1 AND idproduto = $2',
-            [idServico, idProduto]
+        const result = await pool.query(
+            `DELETE FROM servico_produto sp USING servico s WHERE sp.idservico = $1 AND sp.idproduto = $2
+             AND s.idservico::text = sp.idservico AND s.idorganizacao = $3`,
+            [idServico, idProduto, req.usuario.idOrganizacao]
         );
+        if (!result.rowCount) return res.status(404).json({ error: 'Vínculo não encontrado.' });
         return res.status(200).json({ message: 'Produto desvinculado do serviço com sucesso.' });
     } catch (error) {
         console.error(error);

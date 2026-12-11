@@ -1,4 +1,3 @@
-const API_URL = 'https://motogest-hnz8.onrender.com';
 
 // Redireciona para login se não houver token (exceto na própria tela de login)
 (function() {
@@ -14,7 +13,7 @@ function getToken() { return localStorage.getItem('token'); }
 async function fetchAutenticado(url, opcoes = {}) {
     const token = getToken();
     const headers = {
-        'Content-Type': 'application/json',
+        ...(opcoes.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
         ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
         ...(opcoes.headers || {})
     };
@@ -80,9 +79,9 @@ function renderizarSearchPicker(containerId, items, idKey, nomeKey, selectedIds 
     const itemsHtml = items.length === 0
         ? '<div class="picker-empty">Nenhum cadastrado ainda.</div>'
         : items.map(item => `
-            <div class="picker-item ${selectedSet.has(String(item[idKey])) ? 'active' : ''}" data-id="${item[idKey]}">
+            <div class="picker-item ${selectedSet.has(String(item[idKey])) ? 'active' : ''}" data-id="${escaparHtml(item[idKey])}">
                 <div class="picker-checkbox">${selectedSet.has(String(item[idKey])) ? '✓' : ''}</div>
-                <span>${item[nomeKey]}</span>
+                <span>${escaparHtml(item[nomeKey])}</span>
             </div>`).join('');
 
     container.innerHTML = `
@@ -123,9 +122,13 @@ function getSelectedFromPicker(containerId) {
     return Array.from(container.querySelectorAll('.picker-item.active')).map(el => el.dataset.id);
 }
 
-// ================= ESTOQUE ================c
+// ================= ESTOQUE ================
 let pecas = [];
-let pecaAtualId = null;
+function escaparHtml(valor) {
+    const texto = document.createElement('span');
+    texto.textContent = valor ?? '';
+    return texto.innerHTML.replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+}
 
 async function carregarEstoqueBanco() {
     const usuarioSalvo = localStorage.getItem('usuarioLogado');
@@ -134,53 +137,20 @@ async function carregarEstoqueBanco() {
     const idOrganizacao = usuario.usuario.idOrganizacao;
     try {
         const resposta = await fetchAutenticado(`${API_URL}/produtos/${idOrganizacao}`);
-        if (resposta && resposta.ok) {
-            pecas = await resposta.json();
-            renderizarEstoque();
-        }
-    } catch (erro) { console.error("Erro ao buscar as peças:", erro); }
+        if (!resposta) return;
+        if (!resposta.ok) throw new Error("Falha ao carregar estoque.");
+        pecas = await resposta.json();
+        renderizarEstoque();
+    } catch (erro) {
+        const status = document.getElementById("resultado");
+        if (status) status.textContent = "Falha ao carregar o estoque. Atualize a página para tentar novamente.";
+        console.error("Erro ao buscar as peças:", erro);
+    }
 }
 
 function renderizarEstoque(data = pecas) {
     if (document.getElementById('lista-pecas') != null) {
-        const lista = document.getElementById('lista-pecas');
-        lista.innerHTML = "";
-        if (data.length === 0) {
-            lista.innerHTML = `<tr><td colspan="5" class="empty-state-row"><span class="empty-state-icon">📦</span><span>Nenhuma peça cadastrada ainda.</span></td></tr>`;
-            return;
-        }
-        data.forEach(peca => {
-            const tr = document.createElement('tr');
-            const eCritica = peca.quantidadeproduto !== null && peca.quantidademinimaproduto !== null
-                && peca.quantidadeproduto <= peca.quantidademinimaproduto;
-            tr.className = eCritica ? 'item-card item-card-critica' : 'item-card';
-            const tdProduto = document.createElement('td');
-            tdProduto.textContent = peca.nomeproduto;
-            const tdDescricao = document.createElement('td');
-            tdDescricao.textContent = peca.descricaoproduto;
-            const tdPreco = document.createElement('td');
-            tdPreco.textContent = `R$ ${peca.precoproduto}`;
-            const tdQtd = document.createElement('td');
-            tdQtd.textContent = peca.quantidadeproduto ?? '-';
-            const tdActions = document.createElement('td');
-            tdActions.className = 'item-actions';
-            const btnDelete = document.createElement('button');
-            btnDelete.className = 'btn-delete';
-            btnDelete.textContent = '🗑️';
-            btnDelete.addEventListener('click', () => abrirModalDeletar(peca.idproduto));
-            const btnEdit = document.createElement('button');
-            btnEdit.className = 'btn-edit';
-            btnEdit.textContent = '✏️';
-            btnEdit.addEventListener('click', () => abrirModalEditar(peca.idproduto));
-            tdActions.appendChild(btnDelete);
-            tdActions.appendChild(btnEdit);
-            tr.appendChild(tdProduto);
-            tr.appendChild(tdDescricao);
-            tr.appendChild(tdPreco);
-            tr.appendChild(tdQtd);
-            tr.appendChild(tdActions);
-            lista.appendChild(tr);
-        });
+        atualizarInventario();
     } else if (document.getElementById('lista-pecas-alt') != null) {
         const lista = document.getElementById('lista-pecas-alt');
         lista.innerHTML = "";
@@ -194,7 +164,7 @@ function renderizarEstoque(data = pecas) {
             div.className = 'product-card';
             div.innerHTML = `
                 <div class="product-info">
-                    <div class="product-name">${peca.nomeproduto}</div>
+                    <div class="product-name">${escaparHtml(peca.nomeproduto)}</div>
                     <div class="price">R$ ${peca.precoproduto}</div>
                 </div>
                 <div class="stock">${peca.quantidadeproduto} un.</div>`;
@@ -205,80 +175,6 @@ function renderizarEstoque(data = pecas) {
     }
 }
 
-async function adicionarPeca() {
-    const nome       = document.getElementById('add-nome').value;
-    const desc       = document.getElementById('add-desc').value;
-    const preco      = document.getElementById('add-preco').value;
-    const quantidade = document.getElementById('add-quantidade').value;
-    const qtdMin     = document.getElementById('add-qtd-min').value;
-    if (!nome || !preco) { alert("Preencha nome e preço."); return; }
-    const usuarioSalvo = localStorage.getItem('usuarioLogado');
-    if (!usuarioSalvo) return;
-    const dados = JSON.parse(usuarioSalvo);
-    try {
-        const resposta = await fetchAutenticado(`${API_URL}/produtos`, {
-            method: 'POST',
-            body: JSON.stringify({
-                nomeProduto: nome,
-                descricaoProduto: desc,
-                precoProduto: parseFloat(preco),
-                quantidadeProduto: parseInt(quantidade) || 0,
-                quantidadeMinimaProduto: parseInt(qtdMin) || 0,
-                idOrganizacao: dados.usuario.idOrganizacao
-            })
-        });
-        if (resposta && resposta.ok) {
-            fecharModal('modal-add');
-            ['add-nome','add-desc','add-preco','add-quantidade','add-qtd-min'].forEach(id => {
-                document.getElementById(id).value = '';
-            });
-            carregarEstoqueBanco();
-        } else { alert("Erro ao salvar a peça."); }
-    } catch (erro) { console.error(erro); alert("Erro de conexão."); }
-}
-
-function abrirModalEditar(id) {
-    pecaAtualId = id;
-    const peca = pecas.find(p => p.idproduto === id);
-    if (!peca) return;
-    document.getElementById('edit-nome').value      = peca.nomeproduto     || '';
-    document.getElementById('edit-desc').value      = peca.descricaoproduto|| '';
-    document.getElementById('edit-preco').value     = peca.precoproduto    || '';
-    document.getElementById('edit-quantidade').value= peca.quantidadeproduto     || '';
-    document.getElementById('edit-qtd-min').value   = peca.quantidademinimaproduto || '';
-    abrirModal('modal-edit');
-}
-
-async function salvarEdicao() {
-    const nome      = document.getElementById('edit-nome').value;
-    const desc      = document.getElementById('edit-desc').value;
-    const preco     = document.getElementById('edit-preco').value;
-    const quantidade= document.getElementById('edit-quantidade').value;
-    const qtdMin    = document.getElementById('edit-qtd-min').value;
-    if (!nome || !preco) { alert("Preencha nome e preço."); return; }
-    try {
-        const resposta = await fetchAutenticado(`${API_URL}/produtos/${pecaAtualId}`, {
-            method: 'PUT',
-            body: JSON.stringify({
-                nomeProduto: nome, descricaoProduto: desc, precoProduto: parseFloat(preco),
-                quantidadeProduto: parseInt(quantidade) || 0, quantidadeMinimaProduto: parseInt(qtdMin) || 0
-            })
-        });
-        if (resposta && resposta.ok) { fecharModal('modal-edit'); carregarEstoqueBanco(); }
-        else { alert("Erro ao atualizar a peça."); }
-    } catch (erro) { console.error(erro); alert("Erro de conexão."); }
-}
-
-function abrirModalDeletar(id) { pecaAtualId = id; abrirModal('modal-delete'); }
-
-async function deletarPeca() {
-    try {
-        const resposta = await fetchAutenticado(`${API_URL}/produtos/${pecaAtualId}`, { method: 'DELETE' });
-        if (resposta && resposta.ok) { fecharModal('modal-delete'); carregarEstoqueBanco(); }
-        else { alert("Erro ao deletar a peça."); }
-    } catch (erro) { console.error(erro); alert("Erro de conexão."); }
-}
-
 // ================= CARRINHO / VENDAS =================
 
 const cart = [];
@@ -286,6 +182,7 @@ const cart = [];
 function addToCart(id) {
     const produto = pecas.find(p => p.idproduto === id);
     const existe  = cart.find(item => item.idproduto === id);
+    if (!produto || produto.quantidadeproduto < 1) return alert("Estoque insuficiente.");
     if (existe) {
         if (existe.quantidade < produto.quantidadeproduto) { existe.quantidade++; }
         else { alert("Estoque insuficiente."); return; }
@@ -306,15 +203,23 @@ function changeQty(id, delta) {
 function renderCart() {
     const cartItems = document.getElementById("cart-itens");
     if (!cartItems) return;
-    cartItems.innerHTML = cart.map(item => `
-        <div class="cart-item">
-            <strong>${item.nomeproduto}</strong>
-            <div class="qty-controls">
-                <button onclick="changeQty('${item.idproduto}', -1)">-</button>
-                <span>${item.quantidade}</span>
-                <button onclick="changeQty('${item.idproduto}', 1)">+</button>
-            </div>
-        </div>`).join("");
+    cartItems.replaceChildren(...cart.map(item => {
+        const linha = document.createElement('div');
+        linha.className = 'cart-item';
+        const nome = document.createElement('strong');
+        nome.textContent = item.nomeproduto;
+        const controles = document.createElement('div');
+        controles.className = 'qty-controls';
+        for (const delta of [-1, 1]) {
+            const botao = document.createElement('button');
+            botao.textContent = delta < 0 ? '−' : '+';
+            botao.onclick = () => changeQty(item.idproduto, delta);
+            controles.append(botao);
+            if (delta < 0) controles.append(String(item.quantidade));
+        }
+        linha.append(nome, controles);
+        return linha;
+    }));
     const total = cart.reduce((sum, item) => sum + item.precoproduto * item.quantidade, 0);
     document.getElementById("total").textContent = total.toFixed(2);
 }
@@ -761,7 +666,7 @@ function renderizarGraficoPizza(dados) {
     if (!ctx) return;
 
     // Agrega quantidade total por produto
-    const porProduto = {};
+    const porProduto = Object.create(null);
     dados.forEach(venda => {
         (venda.itens || []).forEach(item => {
             porProduto[item.nomeproduto] = (porProduto[item.nomeproduto] || 0) + Number(item.quantidade || 1);
@@ -818,17 +723,6 @@ function renderizarGraficoPizza(dados) {
 // ================= FILTROS DAS TELAS =================
 
 function setupFiltros() {
-    // Estoque
-    const filtroPeca = document.getElementById('filtro-peca');
-    if (filtroPeca) {
-        filtroPeca.addEventListener('input', () => {
-            const q = filtroPeca.value.toLowerCase();
-            renderizarEstoque(pecas.filter(p =>
-                p.nomeproduto.toLowerCase().includes(q) ||
-                (p.descricaoproduto || '').toLowerCase().includes(q)
-            ));
-        });
-    }
     // Motos
     const filtroMoto = document.getElementById('filtro-moto');
     if (filtroMoto) {

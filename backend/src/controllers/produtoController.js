@@ -1,91 +1,116 @@
 import pool from '../config/db.js';
 
-export const getProdutos = async (req, res) => {
-    const { idOrganizacao } = req.params;
+const campos = [
+    'nomeProduto', 'precoProduto', 'quantidadeProduto', 'quantidadeMinimaProduto', 'descricaoProduto',
+    'sku', 'codigofabricante', 'codigobarras', 'marca', 'categoria', 'subcategoria', 'compatibilidade',
+    'localizacao', 'fotourl', 'precocusto', 'unidadecomercial', 'ncm', 'cest', 'origemfiscal'
+];
 
-    try {
-        const result = await pool.query(
-            'SELECT * FROM produto WHERE idorganizacao = $1 ORDER BY nomeproduto ASC',
-                [idOrganizacao]
-            );
-
-        return res.status(200).json(result.rows);
-
-    } catch (error) {
-        console.error(error);
-        return res.status(500).json({ error: 'Erro interno do servidor.' });
+function normalizar(campo, entrada) {
+    const valor = typeof entrada === 'string' ? entrada.trim() : entrada;
+    const vazio = valor == null || valor === '';
+    if (campo === 'quantidadeProduto' || campo === 'quantidadeMinimaProduto') {
+        if (vazio) return 0;
+        if (!['string', 'number'].includes(typeof valor) || !/^\d+$/.test(valor) || Number(valor) > 2147483647)
+            throw new Error('Informe uma quantidade inteira maior ou igual a zero.');
+        return Number(valor);
     }
-};
-
-export const criarProduto = async (req, res) => {
-    const {idOrganizacao, idUsuario, nomeProduto, idProduto
-        , descricaoProduto, precoProduto, quantidadeProduto, quantidadeMinimaProduto, criticoProduto, } = req.body;
-
-    try{
-        const result = await pool.query(
-            'INSERT INTO produto (nomeproduto, descricaoproduto, precoproduto, quantidadeproduto, quantidademinimaproduto, idorganizacao) VALUES ($1, $2, $3, $4, $5, $6)',
-            [nomeProduto, descricaoProduto, precoProduto, quantidadeProduto ?? 0, quantidadeMinimaProduto ?? 0, idOrganizacao]
-
-        );
-
-        return res.status(201).json({
-            message: 'Produto cadastrado com sucesso.',
-        });
-
-    }catch(e){
-        console.error(e);
-        return res.status(500).json({ error: 'Erro interno do servidor.' });
+    if (campo === 'precoProduto' || campo === 'precocusto') {
+        if (vazio && campo === 'precocusto') return null;
+        if (!['string', 'number'].includes(typeof valor) || !/^\d{1,12}([.,]\d{1,2})?$/.test(valor))
+            throw new Error('Informe um preço válido com até duas casas decimais.');
+        return String(valor).replace(',', '.');
     }
+    if (vazio && campo !== 'nomeProduto') return null;
+    if (typeof valor !== 'string' || !valor || valor.includes('\0')) throw new Error('Texto inválido no campo ' + campo + '.');
+    if (campo === 'ncm' && !/^\d{8}$/.test(valor)) throw new Error('O NCM deve conter 8 dígitos.');
+    if (campo === 'cest' && !/^\d{7}$/.test(valor)) throw new Error('O CEST deve conter 7 dígitos.');
+    if (campo === 'fotourl') {
+        let url;
+        try { url = new URL(valor); } catch { throw new Error('URL da foto inválida.'); }
+        if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password)
+            throw new Error('Informe uma URL HTTP ou HTTPS para a foto.');
+    }
+    return valor;
 }
 
-export const editarProduto = async (req, res) => {
-    const { idproduto } = req.params;
-    const { nomeProduto, descricaoProduto, precoProduto, quantidadeProduto, quantidadeMinimaProduto } = req.body;
+function falha(res, erro) {
+    if (erro.code === '23503') return res.status(409).json({ error: 'Produto vinculado a outro registro.' });
+    return res.status(500).json({ error: 'Erro ao acessar os produtos.' });
+}
 
+export async function getProdutos(req, res) {
+    const org = req.usuario.idOrganizacao;
+    if (String(org) !== req.params.idOrganizacao) return res.status(403).json({ error: 'Organização inválida.' });
     try {
-        const result = await pool.query(
-            `UPDATE produto
-             SET nomeproduto = $1, descricaoproduto = $2, precoproduto = $3,
-                 quantidadeproduto = $4, quantidademinimaproduto = $5
-             WHERE idproduto = $6
-             RETURNING *`,
-            [nomeProduto, descricaoProduto, precoProduto, quantidadeProduto, quantidadeMinimaProduto, idproduto]
-        );
+        const result = await pool.query(`SELECT p.*, f.idproduto IS NOT NULL AS temfoto FROM produto p
+            LEFT JOIN produto_foto f USING (idproduto) WHERE p.idorganizacao = $1 ORDER BY p.nomeproduto`, [org]);
+        return res.json(result.rows);
+    } catch (erro) { return falha(res, erro); }
+}
 
-        if (result.rows.length === 0) {
-            return res.status(404).json({ error: 'Produto não encontrado.' });
-        }
-
-        return res.status(200).json({
-            message: 'Produto atualizado com sucesso.',
-            produto: result.rows[0]
-        });
-
-    } catch (error) {
-        console.error(error);
-        return res.status(500).json({ error: 'Erro interno do servidor.' });
-    }
-};
-
-export const deletarProduto = async (req, res) => {
-    const { idproduto } = req.params;
-
+export async function getFoto(req, res) {
     try {
-        const result = await pool.query(
-            'DELETE FROM produto WHERE idproduto = $1 RETURNING *',
-            [idproduto]
-        );
+        const result = await pool.query(`SELECT f.imagem FROM produto_foto f JOIN produto p USING (idproduto)
+            WHERE p.idproduto = $1 AND p.idorganizacao = $2`, [req.params.idproduto, req.usuario.idOrganizacao]);
+        if (!result.rows.length) return res.sendStatus(404);
+        return res.set('Cache-Control', 'private, no-store').type('image/webp').send(Buffer.from(result.rows[0].imagem));
+    } catch (erro) { return falha(res, erro); }
+}
 
-        if (result.rows.length === 0) {
-            return res.status(404).json({ error: 'Produto não encontrado.' });
+async function salvar(req, res, criar) {
+    const org = req.usuario.idOrganizacao;
+    const body = req.body || {};
+    if (!org || (body.idOrganizacao != null && String(body.idOrganizacao) !== String(org)))
+        return res.status(403).json({ error: 'Organização inválida.' });
+
+    if (req.fotoProduto) body.fotourl = null;
+    const enviados = campos.filter(c => criar || Object.hasOwn(body, c));
+    if (!enviados.length) return res.status(400).json({ error: 'Informe os campos a atualizar.' });
+    let valores;
+    try {
+        valores = enviados.map(c => normalizar(c, body[c]));
+    } catch (erro) { return res.status(400).json({ error: erro.message }); }
+
+    // Os nomes de coluna vêm exclusivamente da lista fixa acima.
+    const colunas = enviados.map(c => c.toLowerCase());
+    const orgParam = '$' + valores.push(org);
+    try {
+        let gravarProduto;
+        if (criar) {
+            const params = valores.map((_, i) => '$' + (i + 1));
+            gravarProduto = `INSERT INTO produto (${colunas.join(', ')}, idorganizacao) VALUES (${params.join(', ')})`;
+        } else {
+            const atribuicoes = colunas.map((c, i) => c + ' = $' + (i + 1));
+            const idParam = '$' + valores.push(req.params.idproduto);
+            gravarProduto = `UPDATE produto SET ${atribuicoes.join(', ')}
+                WHERE idorganizacao = ${orgParam} AND idproduto = ${idParam}`;
         }
+        // Uma única instrução mantém a peça e sua foto na mesma transação.
+        let gravarFoto = '';
+        if (req.fotoProduto) {
+            const fotoParam = '$' + valores.push(req.fotoProduto);
+            gravarFoto = `, foto AS (INSERT INTO produto_foto (idproduto, imagem)
+                SELECT idproduto, ${fotoParam} FROM salvo
+                ON CONFLICT (idproduto) DO UPDATE SET imagem = EXCLUDED.imagem)`;
+        } else if (!criar && Object.hasOwn(body, 'fotourl')) {
+            gravarFoto = ', foto AS (DELETE FROM produto_foto WHERE idproduto IN (SELECT idproduto FROM salvo))';
+        }
+        const result = await pool.query(`WITH salvo AS (${gravarProduto} RETURNING *)${gravarFoto} SELECT * FROM salvo`, valores);
+        if (!result.rows.length) return res.status(404).json({ error: 'Produto não encontrado.' });
+        if (criar) return res.status(201).json({ message: 'Produto cadastrado com sucesso.' });
+        return res.json({ message: 'Produto atualizado com sucesso.', produto: result.rows[0] });
+    } catch (erro) { return falha(res, erro); }
+}
 
-        return res.status(200).json({
-            message: 'Produto deletado com sucesso.'
-        });
+export const criarProduto = (req, res) => salvar(req, res, true);
+export const editarProduto = (req, res) => salvar(req, res, false);
 
-    } catch (error) {
-        console.error(error);
-        return res.status(500).json({ error: 'Erro interno do servidor.' });
-    }
-};
+export async function deletarProduto(req, res) {
+    try {
+        const result = await pool.query('DELETE FROM produto WHERE idproduto = $1 AND idorganizacao = $2',
+            [req.params.idproduto, req.usuario.idOrganizacao]);
+        if (!result.rowCount) return res.status(404).json({ error: 'Produto não encontrado.' });
+        return res.json({ message: 'Produto deletado com sucesso.' });
+    } catch (erro) { return falha(res, erro); }
+}

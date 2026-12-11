@@ -18,6 +18,7 @@ const app = express();
 
 app.use(cors());
 app.use(express.json());
+app.get('/api/recursos/foto-produto', (_req, res) => res.sendStatus(204));
 
 // Rota pública — não exige token
 app.use('/api/auth', authRoutes);

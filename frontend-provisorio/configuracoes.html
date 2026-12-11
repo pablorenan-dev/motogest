@@ -157,13 +157,13 @@
 
     </main>
 
+    <script src="config.js"></script>
     <script>
-    const API   = 'http://localhost:3001/api';
     const token = localStorage.getItem('token');
     if (!token) window.location.href = 'login.html';
 
     // ── SSE ──────────────────────────────────────────────────────────────────
-    const es = new EventSource(`${API}/whatsapp/sse?token=${token}`);
+    const es = new EventSource(`${API_URL}/whatsapp/sse?token=${token}`);
 
     es.addEventListener('status', e => {
         const { status, qr } = JSON.parse(e.data);
@@ -215,7 +215,7 @@
         document.getElementById('qr-loading').style.display = 'block';
         document.getElementById('qr-img').style.display     = 'none';
 
-        await fetch(`${API}/whatsapp/conectar`, {
+        await fetch(`${API_URL}/whatsapp/conectar`, {
             method: 'POST',
             headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }
         });
@@ -223,7 +223,7 @@
 
     async function desconectarWA() {
         if (!confirm('Desconectar o WhatsApp?')) return;
-        await fetch(`${API}/whatsapp/desconectar`, {
+        await fetch(`${API_URL}/whatsapp/desconectar`, {
             method: 'POST',
             headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }
         });
@@ -241,7 +241,7 @@
     // ── Opções WhatsApp ───────────────────────────────────────────────────────
     async function carregarOpcoes() {
         try {
-            const r = await fetch(`${API}/whatsapp/configuracao`, {
+            const r = await fetch(`${API_URL}/whatsapp/configuracao`, {
                 headers: { 'Authorization': `Bearer ${token}` }
             });
             const cfg = await r.json();
@@ -250,7 +250,7 @@
     }
 
     async function salvarOpcaoNovas(valor) {
-        await fetch(`${API}/whatsapp/configuracao`, {
+        await fetch(`${API_URL}/whatsapp/configuracao`, {
             method: 'POST',
             headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
             body: JSON.stringify({ somenteMensagensNovas: valor })
@@ -279,7 +279,7 @@
         if (!nome) {
             try {
                 const { usuario } = JSON.parse(localStorage.getItem('usuarioLogado') || '{}');
-                const r = await fetch(`${API}/organizacoes/${usuario?.idOrganizacao}`, { headers: { 'Authorization': `Bearer ${token}` } });
+                const r = await fetch(`${API_URL}/organizacoes/${usuario?.idOrganizacao}`, { headers: { 'Authorization': `Bearer ${token}` } });
                 const d = await r.json();
                 if (d?.nomeorganizacao) { nome = d.nomeorganizacao; localStorage.setItem('nomeOrganizacao', nome); }
             } catch {}

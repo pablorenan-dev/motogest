@@ -29,8 +29,8 @@
         </div>
     </section>
 
+    <script src="config.js"></script>
     <script>
-    const API = 'http://localhost:3001/api';
 
     // Se já está logado, vai direto pro home
     if (localStorage.getItem('token')) window.location.replace('home.html');
@@ -57,7 +57,7 @@
         btn.textContent = 'Criando...';
 
         try {
-            const r = await fetch(`${API}/auth/registro`, {
+            const r = await fetch(`${API_URL}/auth/registro`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ nomeUsuario, emailUsuario, senhaUsuario, nomeOrganizacao })

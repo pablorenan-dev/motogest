@@ -2,10 +2,11 @@
 <html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Estoque - Motogest</title>
     <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="pagina-estoque">
     <aside class="sidebar">
         <div class="sidebar-logo">
             <div class="logo-icon">M</div>
@@ -22,104 +23,79 @@
         <a href="configuracoes.html" class="nav-item">Configurações</a>
     </aside>
 
-    <main class="main-content">
-        <div class="estoque-header">
-            <h2>Estoque</h2>
-            <div class="estoque-controls">
-                <input type="text" id="filtro-peca" placeholder="Filtro nome ou descrição">
-                <button class="btn-add" onclick="abrirModal('modal-add')">+</button>
-            </div>
+    <main class="main-content inventario">
+        <header class="estoque-header"><h1>Estoque</h1><button id="novo-produto" class="btn-confirm">Adicionar produto</button></header>
+        <section class="filtros-estoque" aria-label="Filtros de estoque">
+            <label class="busca">Pesquisar<input id="busca" type="search" placeholder="Nome, descrição, códigos ou compatibilidade"></label>
+            <label>Categoria<select id="categoria"><option value="">Todas</option></select></label>
+            <label>Subcategoria<select id="subcategoria"><option value="">Todas</option></select></label>
+            <label>Marca<select id="marca"><option value="">Todas</option></select></label>
+            <label class="check"><input id="baixo" type="checkbox"> Apenas estoque baixo</label>
+        </section>
+        <div class="barra-estoque">
+            <span id="resultado" role="status">Carregando estoque…</span>
+            <label>Ordenar por <select id="ordem">
+                <option value="nomeproduto">Nome (A–Z)</option><option value="-nomeproduto">Nome (Z–A)</option>
+                <option value="precoproduto">Menor preço</option><option value="-precoproduto">Maior preço</option>
+                <option value="quantidadeproduto">Menor quantidade</option><option value="-quantidadeproduto">Maior quantidade</option>
+            </select></label>
+            <label>Visualização <select id="visual"><option>Lista</option><option>Cards</option></select></label>
         </div>
-
-        <table class="item-list">
-            <thead>
-                <tr>
-                    <th>Produto</th>
-                    <th>Descrição</th>
-                    <th>Preço</th>
-                    <th>Qtd.</th>
-                    <th>Ações</th>
-                </tr>
-            </thead>
-            <tbody id="lista-pecas"></tbody>
-        </table>
+        <div id="lista-pecas"></div>
     </main>
-
-    <!-- Modal: Adicionar Peça -->
-    <div id="modal-add" class="modal-overlay" onclick="fecharModalFora(event, 'modal-add')">
-        <div class="modal-content">
-            <h3>Adicionar Peça</h3>
-            <input type="text" id="add-nome"  placeholder="Nome da peça">
-            <input type="text" id="add-desc"  placeholder="Descrição (opcional)">
-            <input type="text" id="add-preco" placeholder="Preço (R$)" inputmode="decimal">
-            <div class="modal-row">
-                <div class="qty-field">
-                    <label class="qty-label">Qtd. inicial</label>
-                    <div class="qty-stepper">
-                        <button class="qty-btn" type="button" onclick="stepQty('add-quantidade',-1)">−</button>
-                        <input type="text" id="add-quantidade" inputmode="numeric" placeholder="0">
-                        <button class="qty-btn" type="button" onclick="stepQty('add-quantidade', 1)">+</button>
-                    </div>
+    <dialog id="editor" aria-labelledby="titulo-produto">
+        <form id="form-produto">
+            <h2 id="titulo-produto">Adicionar produto</h2>
+            <section class="editor-foto" aria-label="Foto do produto">
+                <div class="quadro-foto">
+                    <span id="foto-vazia">Sem foto</span>
+                    <img id="preview-produto" alt="Prévia da foto do produto" hidden>
                 </div>
-                <div class="qty-field">
-                    <label class="qty-label">Qtd. mínima</label>
-                    <div class="qty-stepper">
-                        <button class="qty-btn" type="button" onclick="stepQty('add-qtd-min',-1)">−</button>
-                        <input type="text" id="add-qtd-min" inputmode="numeric" placeholder="0">
-                        <button class="qty-btn" type="button" onclick="stepQty('add-qtd-min', 1)">+</button>
-                    </div>
+                <div class="acoes-foto">
+                    <strong>Foto do produto</strong>
+                    <small>JPG, PNG ou WebP · até 5 MB</small>
+                    <label class="selecionar-foto"><span id="rotulo-arquivo">Escolher imagem</span>
+                        <input id="arquivo-foto" type="file" accept="image/jpeg,image/png,image/webp">
+                    </label>
+                    <button type="button" id="remover-foto" hidden>Remover foto</button>
+                    <span id="aviso-foto" role="status"></span>
                 </div>
-            </div>
-            <div class="modal-actions">
-                <button class="btn-cancel"  onclick="fecharModal('modal-add')">Cancelar</button>
-                <button class="btn-confirm" onclick="adicionarPeca()">Adicionar</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- Modal: Editar Peça -->
-    <div id="modal-edit" class="modal-overlay" onclick="fecharModalFora(event, 'modal-edit')">
-        <div class="modal-content">
-            <h3>Editar Peça</h3>
-            <input type="text" id="edit-nome"  placeholder="Nome da peça">
-            <input type="text" id="edit-desc"  placeholder="Descrição (opcional)">
-            <input type="text" id="edit-preco" placeholder="Preço (R$)" inputmode="decimal">
-            <div class="modal-row">
-                <div class="qty-field">
-                    <label class="qty-label">Quantidade</label>
-                    <div class="qty-stepper">
-                        <button class="qty-btn" type="button" onclick="stepQty('edit-quantidade',-1)">−</button>
-                        <input type="text" id="edit-quantidade" inputmode="numeric" placeholder="0">
-                        <button class="qty-btn" type="button" onclick="stepQty('edit-quantidade', 1)">+</button>
-                    </div>
-                </div>
-                <div class="qty-field">
-                    <label class="qty-label">Qtd. mínima</label>
-                    <div class="qty-stepper">
-                        <button class="qty-btn" type="button" onclick="stepQty('edit-qtd-min',-1)">−</button>
-                        <input type="text" id="edit-qtd-min" inputmode="numeric" placeholder="0">
-                        <button class="qty-btn" type="button" onclick="stepQty('edit-qtd-min', 1)">+</button>
-                    </div>
-                </div>
-            </div>
-            <div class="modal-actions">
-                <button class="btn-cancel"  onclick="fecharModal('modal-edit')">Cancelar</button>
-                <button class="btn-confirm" onclick="salvarEdicao()">Salvar Edição</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- Modal: Deletar Peça -->
-    <div id="modal-delete" class="modal-overlay" onclick="fecharModalFora(event, 'modal-delete')">
-        <div class="modal-content modal-confirm">
-            <h3>Deseja deletar mesmo?</h3>
-            <div class="modal-actions">
-                <button class="btn-confirm" onclick="deletarPeca()">Sim</button>
-                <button class="btn-reject"  onclick="fecharModal('modal-delete')">Não</button>
-            </div>
-        </div>
-    </div>
-
+            </section>
+            <fieldset><legend>Informações básicas</legend><div class="campos-produto">
+                <label>Nome<input name="nomeProduto" required></label>
+                <label>Preço de venda (R$)<input name="precoProduto" type="number" min="0" step="0.01" required></label>
+                <label>Quantidade<input name="quantidadeProduto" type="number" min="0" step="1" placeholder="0"></label>
+                <label>Estoque mínimo<input name="quantidadeMinimaProduto" type="number" min="0" step="1" placeholder="0"></label>
+                <label>Descrição<input name="descricaoProduto"></label>
+            </div></fieldset>
+            <details><summary>Informações complementares</summary><div class="campos-produto">
+                <label>Ou usar uma URL de imagem<input name="fotourl" type="url" placeholder="https://…"></label>
+                <label>Categoria<input name="categoria" list="categorias"></label>
+                <label>Subcategoria<input name="subcategoria" list="subcategorias"></label>
+                <label>Marca<input name="marca" list="marcas"></label>
+                <label>Código interno (SKU)<input name="sku"></label>
+                <label>Código do fabricante<input name="codigofabricante"></label>
+                <label>Código de barras (EAN/GTIN)<input name="codigobarras"></label>
+                <label>Compatibilidade com motos<input name="compatibilidade"></label>
+                <label>Localização física<input name="localizacao"></label>
+            </div></details>
+            <fieldset><legend>Precificação</legend><div class="campos-produto">
+                <label>Preço de custo (R$)<input name="precocusto" type="number" min="0" step="0.01"></label>
+                <div>Preço de venda <output id="venda-resumo"></output></div>
+            </div><div id="indicadores" aria-live="polite"></div></fieldset>
+            <details><summary>Informações fiscais</summary><div class="campos-produto">
+                <label>NCM<input name="ncm" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" title="8 dígitos"></label>
+                <label>CEST<input name="cest" inputmode="numeric" pattern="[0-9]{7}" maxlength="7" title="7 dígitos"></label>
+                <label>Origem fiscal<input name="origemfiscal"></label>
+                <label>Unidade comercial<input name="unidadecomercial"></label>
+            </div></details>
+            <p id="erro-produto" role="alert"></p>
+            <div class="modal-actions"><button type="button" id="cancelar" class="btn-cancel">Cancelar</button><button class="btn-confirm" type="submit">Salvar produto</button></div>
+        </form>
+    </dialog>
+    <datalist id="categorias"></datalist><datalist id="subcategorias"></datalist><datalist id="marcas"></datalist>
+    <script src="config.js"></script>
     <script src="app.js"></script>
+    <script src="estoque.js"></script>
 </body>
 </html>

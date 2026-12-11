@@ -114,8 +114,8 @@
         <img id="lightbox-img" src="" style="max-width:90vw;max-height:90vh;border-radius:6px;box-shadow:0 4px 32px rgba(0,0,0,0.5);position:absolute;top:50%;left:50%;transform:translate(-50%,-50%)">
     </div>
 
+    <script src="config.js"></script>
     <script>
-    const API = 'http://localhost:3001/api';
     const token = localStorage.getItem('token');
     if (!token) window.location.href = 'login.html';
 
@@ -124,7 +124,7 @@
     let infoPanelAberto = true;
 
     // ── SSE ──────────────────────────────────────────────────────────────────
-    const es = new EventSource(`${API}/whatsapp/sse?token=${token}`);
+    const es = new EventSource(`${API_URL}/whatsapp/sse?token=${token}`);
 
     es.addEventListener('status', e => {
         const { status, qr } = JSON.parse(e.data);
@@ -238,7 +238,7 @@
         area.innerHTML = '<div class="chat-loading">Carregando...</div>';
 
         try {
-            const r = await fetch(`${API}/whatsapp/mensagens/${encodeURIComponent(jid)}?limit=50`, {
+            const r = await fetch(`${API_URL}/whatsapp/mensagens/${encodeURIComponent(jid)}?limit=50`, {
                 headers: { 'Authorization': `Bearer ${token}` }
             });
             const msgs = await r.json();
@@ -305,7 +305,7 @@
         btn.classList.add('baixando');
         btn.textContent = '⏳ Baixando...';
         try {
-            const r = await fetch(`${API}/whatsapp/media/${encodeURIComponent(jid)}/${encodeURIComponent(msgId)}`, {
+            const r = await fetch(`${API_URL}/whatsapp/media/${encodeURIComponent(jid)}/${encodeURIComponent(msgId)}`, {
                 headers: { 'Authorization': `Bearer ${token}` }
             });
             if (!r.ok) throw new Error('Erro ao baixar.');
@@ -348,7 +348,7 @@
         btnOk.textContent = 'Verificando...';
 
         try {
-            const r = await fetch(`${API}/whatsapp/iniciar`, {
+            const r = await fetch(`${API_URL}/whatsapp/iniciar`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
                 body: JSON.stringify({ telefone })
@@ -377,7 +377,7 @@
         input.style.height = 'auto';
 
         try {
-            const r = await fetch(`${API}/whatsapp/enviar`, {
+            const r = await fetch(`${API_URL}/whatsapp/enviar`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
                 body: JSON.stringify({ jid: chatAtual, texto })
@@ -468,7 +468,7 @@
         if (!nome) {
             try {
                 const { usuario } = JSON.parse(localStorage.getItem('usuarioLogado') || '{}');
-                const r = await fetch(`${API}/organizacoes/${usuario?.idOrganizacao}`, { headers: { 'Authorization': `Bearer ${token}` } });
+                const r = await fetch(`${API_URL}/organizacoes/${usuario?.idOrganizacao}`, { headers: { 'Authorization': `Bearer ${token}` } });
                 const d = await r.json();
                 if (d?.nomeorganizacao) { nome = d.nomeorganizacao; localStorage.setItem('nomeOrganizacao', nome); }
             } catch {}
@@ -477,7 +477,7 @@
     })();
 
     // ── Init: busca estado inicial ────────────────────────────────────────────
-    fetch(`${API}/whatsapp/status`, { headers: { 'Authorization': `Bearer ${token}` } })
+    fetch(`${API_URL}/whatsapp/status`, { headers: { 'Authorization': `Bearer ${token}` } })
         .then(r => r.json())
         .then(({ status }) => atualizarDot(status))
         .catch(() => {});

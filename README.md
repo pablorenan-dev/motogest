@@ -88,6 +88,10 @@ Se aparecer `Servidor rodando na porta 3001` funcionou. ✅
 
 ### 3. Abrir o Frontend
 
+Para testar alterações locais com o banco definido em `backend/.env`, execute `npm --prefix backend run dev` e, em outro terminal na raiz, `npm --prefix frontend run dev`. Abra o endereço exibido pelo Vite (normalmente `http://localhost:5173`). Nesse modo, o Vite encaminha `/api` ao backend local na porta 3001. Se o arquivo de ambiente aponta para produção, salvar ou excluir pela interface altera dados reais.
+
+Para usar a API publicada no Render:
+
 Abra o arquivo `frontend-provisorio/login.html` diretamente no navegador.  
 Não precisa de `npm install` nem servidor separado — é HTML puro.
 
@@ -439,3 +443,15 @@ O SSE aceita o token via query param: `?token=...` (necessário pois `EventSourc
 ## 🏫 Sobre o Projeto
 
 Desenvolvido como parte do módulo de Laboratório de Empreendedorismo e Práticas Comunitárias (LEPC), ministrado pelo Prof. Kurt Molz — Universidade de Santa Cruz do Sul (UNISC), 2026.
+
+## Cadastro de produtos e estoque
+
+O cadastro requer nome e preço de venda. Quantidade e mínimo começam em zero. Um custo vazio indica custo desconhecido. O formulário aceita categorias e subcategorias digitadas pela oficina e sugere valores dos produtos da própria organização. “Sem categoria” identifica uma categoria vazia apenas na tela.
+
+A API usa os campos básicos em camelCase já aceitos pelos clientes e os 14 campos adicionais com os nomes da migration `backend/migrations/001_produto_campos_opcionais.sql`. O PUT aceita edições parciais. Envie uma string vazia ou `null` para limpar um campo opcional. Envie códigos como texto para preservar os zeros iniciais. A organização vem do JWT.
+
+Em **Estoque → Informações complementares → Foto do produto**, selecione um JPG, PNG ou WebP de até 5 MB. Ao salvar, a API valida a imagem, ajusta sua orientação, limita o maior lado a 1.000 pixels e grava uma versão WebP em uma coluna binária da tabela `produto_foto`. Cada peça tem uma foto. A leitura exige o JWT da organização. URLs externas continuam disponíveis como alternativa.
+
+Antes do deploy desta versão, aplique uma vez a migration aditiva `backend/migrations/002_produto_foto.sql` no banco de destino após a 001, com o papel proprietário usado pelo backend. A tabela usa RLS para restringir acesso direto pelas APIs públicas do Supabase. Publique o backend e depois o frontend. A conexão PostgreSQL existente atende aos uploads.
+
+Para executar os testes de integração, use `npm ci` e `npm test` em `backend/`. Os testes criam um PostgreSQL em memória com PGlite e aplicam a migration apenas nessa instância. Na homologação, confira se as 14 colunas já existem antes de considerar qualquer execução da migration.

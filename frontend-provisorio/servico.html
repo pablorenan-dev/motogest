@@ -96,8 +96,8 @@
         </div>
     </div>
 
+    <script src="config.js"></script>
     <script>
-        const API_URL = 'http://localhost:3001/api';
         const params = new URLSearchParams(location.search);
         const idServico = params.get('id');
 
@@ -209,9 +209,12 @@
 
             const produtosEl = document.getElementById('sd-produtos');
             if (s.produtos && s.produtos.length > 0) {
-                produtosEl.innerHTML = s.produtos.map(p =>
-                    `<span class="sd-chip" style="background:#fef3c7;color:#92400e;border-color:#fde68a">${p.nomeproduto} <small>(${p.quantidade}x)</small></span>`
-                ).join('');
+                produtosEl.replaceChildren(...s.produtos.map(p => {
+                    const chip = document.createElement('span');
+                    chip.className = 'sd-chip';
+                    chip.textContent = `${p.nomeproduto} (${p.quantidade}x)`;
+                    return chip;
+                }));
             } else {
                 produtosEl.innerHTML = '<span class="sd-sem-vinculo">Nenhum produto vinculado</span>';
             }

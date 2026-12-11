@@ -1,7 +1,8 @@
 import pool from '../config/db.js';
 
 export const getVendas = async (req, res) => {
-    const { idOrganizacao } = req.params;
+    const { idOrganizacao } = req.usuario;
+    if (req.params.idOrganizacao !== String(idOrganizacao)) return res.status(403).json({ error: 'Organização inválida.' });
 
     try {
         const result = await pool.query(
@@ -26,7 +27,7 @@ export const getVendas = async (req, res) => {
                 ) AS itens
             FROM venda v
             LEFT JOIN itemvenda iv ON v.idvenda = iv.idvenda
-            LEFT JOIN produto p ON iv.idproduto = p.idproduto
+            LEFT JOIN produto p ON iv.idproduto = p.idproduto AND p.idorganizacao = v.idorganizacao
             WHERE v.idorganizacao = $1
             GROUP BY v.idvenda
             ORDER BY v.datavenda DESC`,
@@ -42,10 +43,15 @@ export const getVendas = async (req, res) => {
 };
 
 export const criarVenda = async (req, res) => {
-    const { idOrganizacao, idServico, observacoes, itens } = req.body;
+    const { idOrganizacao } = req.usuario;
+    const { idServico, observacoes, itens } = req.body;
 
-    if (!idOrganizacao || !itens || itens.length === 0) {
-        return res.status(400).json({ error: 'idOrganizacao e itens são obrigatórios.' });
+    if (req.body.idOrganizacao != null && String(req.body.idOrganizacao) !== String(idOrganizacao))
+        return res.status(403).json({ error: 'Organização inválida.' });
+    if (!idOrganizacao || !Array.isArray(itens) || !itens.length || itens.some(item =>
+        !item?.idProduto || !Number.isSafeInteger(Number(item.quantidade)) || Number(item.quantidade) <= 0 ||
+        !/^\d+(\.\d{1,2})?$/.test(item.precoUnitario))) {
+        return res.status(400).json({ error: 'Informe itens com quantidade e preço válidos.' });
     }
 
     const client = await pool.connect();
@@ -53,11 +59,20 @@ export const criarVenda = async (req, res) => {
     try {
         await client.query('BEGIN');
 
-        // Valida estoque antes de qualquer alteração
+        // Cria a venda
+        const vendaResult = await client.query(
+            'INSERT INTO venda (idorganizacao, idservico, observacoes) VALUES ($1, $2, $3) RETURNING idvenda',
+            [idOrganizacao, idServico ?? null, observacoes ?? null]
+        );
+        const idVenda = vendaResult.rows[0].idvenda;
+
+        // Insere os itens, subtrai estoque e acumula total
+        let valorTotal = 0;
+
         for (const item of itens) {
             const estoque = await client.query(
-                'SELECT quantidadeproduto, nomeproduto FROM produto WHERE idproduto = $1',
-                [item.idProduto]
+                'SELECT quantidadeproduto, nomeproduto FROM produto WHERE idproduto = $1 AND idorganizacao = $2 FOR UPDATE',
+                [item.idProduto, idOrganizacao]
             );
 
             if (estoque.rows.length === 0) {
@@ -71,27 +86,15 @@ export const criarVenda = async (req, res) => {
                     error: `Estoque insuficiente para "${estoque.rows[0].nomeproduto}". Disponível: ${estoque.rows[0].quantidadeproduto}, solicitado: ${item.quantidade}.`
                 });
             }
-        }
 
-        // Cria a venda
-        const vendaResult = await client.query(
-            'INSERT INTO venda (idorganizacao, idservico, observacoes) VALUES ($1, $2, $3) RETURNING idvenda',
-            [idOrganizacao, idServico ?? null, observacoes ?? null]
-        );
-        const idVenda = vendaResult.rows[0].idvenda;
-
-        // Insere os itens, subtrai estoque e acumula total
-        let valorTotal = 0;
-
-        for (const item of itens) {
             await client.query(
                 'INSERT INTO itemvenda (idvenda, idproduto, quantidade, precounitario) VALUES ($1, $2, $3, $4)',
                 [idVenda, item.idProduto, item.quantidade, item.precoUnitario]
             );
 
             await client.query(
-                'UPDATE produto SET quantidadeproduto = quantidadeproduto - $1 WHERE idproduto = $2',
-                [item.quantidade, item.idProduto]
+                'UPDATE produto SET quantidadeproduto = quantidadeproduto - $1 WHERE idproduto = $2 AND idorganizacao = $3',
+                [item.quantidade, item.idProduto, idOrganizacao]
             );
 
             valorTotal += item.quantidade * item.precoUnitario;
@@ -125,8 +128,8 @@ export const deletarVenda = async (req, res) => {
 
     try {
         const result = await pool.query(
-            'DELETE FROM venda WHERE idvenda = $1 RETURNING idvenda',
-            [idVenda]
+            'DELETE FROM venda WHERE idvenda = $1 AND idorganizacao = $2 RETURNING idvenda',
+            [idVenda, req.usuario.idOrganizacao]
         );
 
         if (result.rows.length === 0) {
