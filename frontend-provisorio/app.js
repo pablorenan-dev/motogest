@@ -276,9 +276,10 @@ async function carregarMotosBanco() {
 function renderizarMotos(data = motos) {
     const lista = document.getElementById('lista-motos');
     if (!lista) return;
+    document.getElementById('resultado-cadastro').textContent = data.length + (data.length === 1 ? ' moto' : ' motos');
     lista.innerHTML = '';
     if (data.length === 0) {
-        lista.innerHTML = `<tr><td colspan="4" class="empty-state-row"><span class="empty-state-icon">🏍️</span><span>Nenhuma moto cadastrada ainda.</span></td></tr>`;
+        lista.innerHTML = `<tr><td colspan="4" class="empty-state-row"><span class="empty-state-icon">🏍️</span><span>Nenhuma moto encontrada.</span></td></tr>`;
         return;
     }
     data.forEach(moto => {
@@ -297,14 +298,13 @@ function renderizarMotos(data = motos) {
         tdActions.className = 'item-actions';
         const btnDelete = document.createElement('button');
         btnDelete.className = 'btn-delete';
-        btnDelete.textContent = '🗑️';
+        btnDelete.textContent = 'Excluir';
         btnDelete.onclick = () => abrirModalDeletarMoto(moto.idmoto);
         const btnEdit = document.createElement('button');
         btnEdit.className = 'btn-edit';
-        btnEdit.textContent = '✏️';
+        btnEdit.textContent = 'Editar';
         btnEdit.onclick = () => abrirModalEditarMoto(moto.idmoto);
-        tdActions.appendChild(btnDelete);
-        tdActions.appendChild(btnEdit);
+        tdActions.append(btnEdit, btnDelete);
         tr.appendChild(tdModelo);
         tr.appendChild(tdDescricao);
         tr.appendChild(tdContatos);
@@ -406,9 +406,10 @@ async function carregarContatosBanco() {
 function renderizarContatos(data = contatos) {
     const lista = document.getElementById('lista-contatos');
     if (!lista) return;
+    document.getElementById('resultado-cadastro').textContent = data.length + (data.length === 1 ? ' contato' : ' contatos');
     lista.innerHTML = '';
     if (data.length === 0) {
-        lista.innerHTML = `<tr><td colspan="5" class="empty-state-row"><span class="empty-state-icon">👥</span><span>Nenhum contato cadastrado ainda.</span></td></tr>`;
+        lista.innerHTML = `<tr><td colspan="5" class="empty-state-row"><span class="empty-state-icon">👥</span><span>Nenhum contato encontrado.</span></td></tr>`;
         return;
     }
     data.forEach(contato => {
@@ -428,11 +429,11 @@ function renderizarContatos(data = contatos) {
         tdActions.className = 'item-actions';
         const btnEdit = document.createElement('button');
         btnEdit.className = 'btn-edit';
-        btnEdit.textContent = '✏️';
+        btnEdit.textContent = 'Editar';
         btnEdit.onclick = () => abrirModalEditarContato(contato.idcontato);
         const btnDelete = document.createElement('button');
         btnDelete.className = 'btn-delete';
-        btnDelete.textContent = '🗑️';
+        btnDelete.textContent = 'Excluir';
         btnDelete.onclick = () => abrirModalDeletarContato(contato.idcontato);
         tdActions.appendChild(btnEdit);
         tdActions.appendChild(btnDelete);
@@ -849,9 +850,10 @@ let servicos = [];
         function renderizarServicos(data = servicos) {
             const lista = document.getElementById('lista-servicos');
             if (!lista) return;
+            document.getElementById('resultado-cadastro').textContent = data.length + (data.length === 1 ? ' serviço' : ' serviços');
             lista.innerHTML = '';
             if (data.length === 0) {
-                lista.innerHTML = `<tr><td colspan="6" class="empty-state-row"><span class="empty-state-icon">🔧</span><span>Nenhum serviço cadastrado ainda.</span></td></tr>`;
+                lista.innerHTML = `<tr><td colspan="6" class="empty-state-row"><span class="empty-state-icon">🔧</span><span>Nenhum serviço encontrado.</span></td></tr>`;
                 return;
             }
             data.forEach(servico => {
@@ -886,16 +888,16 @@ let servicos = [];
                 tdActions.className = 'item-actions';
                 const btnEdit = document.createElement('button');
                 btnEdit.className = 'btn-edit';
-                btnEdit.textContent = '✏️';
+                btnEdit.textContent = 'Editar';
                 btnEdit.onclick = () => abrirModalEditarServico(servico.idservico);
                 const btnDelete = document.createElement('button');
                 btnDelete.className = 'btn-delete';
-                btnDelete.textContent = '🗑️';
+                btnDelete.textContent = 'Excluir';
                 btnDelete.onclick = () => abrirModalDeletarServico(servico.idservico);
                 const btnTerminar = document.createElement('button');
                 btnTerminar.className = 'btn-terminar';
                 btnTerminar.title = 'Terminar e notificar contatos';
-                btnTerminar.textContent = '✅';
+                btnTerminar.textContent = 'Concluir';
                 btnTerminar.onclick = () => abrirModalTerminar(servico.idservico);
                 tdActions.appendChild(btnTerminar);
                 tdActions.appendChild(btnEdit);

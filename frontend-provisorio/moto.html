@@ -2,10 +2,11 @@
 <html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Motos - Motogest</title>
     <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="pagina-estoque pagina-cadastro">
     <aside class="sidebar">
         <div class="sidebar-logo">
             <div class="logo-icon">M</div>
@@ -22,16 +23,17 @@
         <a href="configuracoes.html" class="nav-item">Configurações</a>
     </aside>
 
-    <main class="main-content">
-        <div class="estoque-header">
-            <h2>Motos</h2>
-            <div class="estoque-controls">
-                <input type="text" id="filtro-moto" placeholder="Filtro modelo ou descrição">
-                <button class="btn-add" onclick="prepararAddMotoModal()">+</button>
-            </div>
-        </div>
-
-        <table class="item-list">
+    <main class="main-content inventario cadastros">
+        <header class="estoque-header">
+            <h1>Motos</h1>
+            <button class="btn-confirm" onclick="prepararAddMotoModal()">Adicionar moto</button>
+        </header>
+        <section class="filtros-estoque" aria-label="Pesquisa de motos">
+            <label class="busca">Pesquisar<input type="search" id="filtro-moto" placeholder="Modelo ou descrição"></label>
+        </section>
+        <div class="barra-estoque"><span id="resultado-cadastro" role="status"></span></div>
+        <div class="lista-cadastro">
+        <table class="tabela-estoque" aria-label="Motos">
             <thead>
                 <tr>
                     <th>Modelo</th>
@@ -42,6 +44,7 @@
             </thead>
             <tbody id="lista-motos"></tbody>
         </table>
+        </div>
     </main>
 
     <!-- Modal: Adicionar Moto -->

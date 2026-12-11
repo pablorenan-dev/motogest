@@ -1759,7 +1759,16 @@ body {
 .tabela-estoque { border-collapse:collapse; width:100%; background:#fff; text-align:left; font-size:14px; }
 .tabela-estoque th, .tabela-estoque td { padding:8px 10px; border-bottom:1px solid #dbe5df; }
 .tabela-estoque th { background:#eef4f0; font-size:13px; }
-.tabela-estoque :is(td,th):first-child { width:1%; padding-right:0; }
+#lista-pecas .tabela-estoque :is(td,th):first-child { width:1%; padding-right:0; }
+.lista-cadastro { overflow-x:auto; }
+.cadastros .tabela-estoque td:first-child { font-weight:600; }
+.cadastros .tabela-estoque td { padding:10px; }
+.cadastros .item-actions { width:1%; }
+.pagina-cadastro .modal-content { box-sizing:border-box; max-height:90vh; overflow-y:auto; }
+@media (max-width:680px) {
+    .pagina-cadastro .modal-two-col { display:grid; grid-template-columns:1fr; }
+    .pagina-cadastro .modal-col { min-width:0; }
+}
 .tabela-estoque td .foto-produto { width:72px; height:72px; }
 .tabela-estoque .item-actions { white-space:nowrap; }
 .editor-foto { display:flex; align-items:center; gap:12px; padding:12px; margin:10px 0; border:1px solid #d4e4da; background:#f5f9f6; border-radius:10px; }

@@ -2,10 +2,11 @@
 <html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Contatos - Motogest</title>
     <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="pagina-estoque pagina-cadastro">
     <aside class="sidebar">
         <div class="sidebar-logo">
             <div class="logo-icon">M</div>
@@ -22,16 +23,17 @@
         <a href="configuracoes.html" class="nav-item">Configurações</a>
     </aside>
 
-    <main class="main-content">
-        <div class="estoque-header">
-            <h2>Contatos</h2>
-            <div class="estoque-controls">
-                <input type="text" id="filtro-contato" placeholder="Filtro nome, telefone ou e-mail">
-                <button class="btn-add" onclick="prepararAddContatoModal()">+</button>
-            </div>
-        </div>
-
-        <table class="item-list">
+    <main class="main-content inventario cadastros">
+        <header class="estoque-header">
+            <h1>Contatos</h1>
+            <button class="btn-confirm" onclick="prepararAddContatoModal()">Adicionar contato</button>
+        </header>
+        <section class="filtros-estoque" aria-label="Pesquisa de contatos">
+            <label class="busca">Pesquisar<input type="search" id="filtro-contato" placeholder="Nome, telefone ou e-mail"></label>
+        </section>
+        <div class="barra-estoque"><span id="resultado-cadastro" role="status"></span></div>
+        <div class="lista-cadastro">
+        <table class="tabela-estoque" aria-label="Contatos">
             <thead>
                 <tr>
                     <th>Nome</th>
@@ -43,6 +45,7 @@
             </thead>
             <tbody id="lista-contatos"></tbody>
         </table>
+        </div>
     </main>
 
     <!-- Modal: Adicionar Contato -->
