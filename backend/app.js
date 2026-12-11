@@ -4,6 +4,7 @@ import 'dotenv/config';
 import autenticar from './src/middlewares/autenticar.js';
 import authRoutes from './src/routes/authRoutes.js';
 import produtoRoutes from './src/routes/produtoRoutes.js';
+import categoriaRoutes from './src/routes/categoriaRoutes.js';
 import usuarioRoutes from './src/routes/usuarioRoutes.js';
 import organizacaoRoutes from './src/routes/organizacaoRoutes.js';
 import motoRoutes from './src/routes/motoRoutes.js';
@@ -25,6 +26,7 @@ app.use('/api/auth', authRoutes);
 
 // Todas as rotas abaixo exigem token válido
 app.use('/api/produtos', autenticar, produtoRoutes);
+app.use('/api/categorias', autenticar, categoriaRoutes);
 app.use('/api/usuarios', autenticar, usuarioRoutes);
 app.use('/api/organizacoes', autenticar, organizacaoRoutes);
 app.use('/api/motos', autenticar, motoRoutes);

@@ -27,6 +27,26 @@
             <h2>Configurações</h2>
         </div>
 
+        <section class="config-card gestao-categorias" aria-labelledby="titulo-categorias">
+            <header><h2 id="titulo-categorias">Categorias</h2><button id="nova-categoria" class="btn-confirm">Nova categoria</button></header>
+            <label>Pesquisar categorias<input id="pesquisar-categorias" type="search" placeholder="Nome ou subcategoria"></label>
+            <p id="status-categorias" role="status">Carregando categorias…</p>
+            <div id="lista-categorias"></div>
+        </section>
+        <dialog id="dialog-categoria" aria-labelledby="titulo-classificacao">
+            <form id="form-categoria">
+                <h2 id="titulo-classificacao"></h2>
+                <div id="dados-classificacao">
+                    <label>Nome<input name="nome" required></label>
+                    <label id="descricao-subcategoria">Descrição opcional<textarea name="descricao" rows="2"></textarea></label>
+                    <label id="campo-cor">Cor da categoria<input type="color" name="cor" value="#377659"></label>
+                </div>
+                <p id="aviso-exclusao"></p>
+                <label id="campo-destino">Destino dos produtos<select name="destino"></select></label>
+                <p id="erro-categoria" role="alert"></p>
+                <div class="modal-actions"><button type="button" id="cancelar-categoria">Cancelar</button><button type="submit" class="btn-confirm">Salvar</button></div>
+            </form>
+        </dialog>
         <!-- ── Seção WhatsApp ── -->
         <div class="config-card">
             <div class="config-card-header">
@@ -158,6 +178,8 @@
     </main>
 
     <script src="config.js"></script>
+    <script src="catalogo.js"></script>
+    <script src="categorias.js" defer></script>
     <script>
     const token = localStorage.getItem('token');
     if (!token) window.location.href = 'login.html';

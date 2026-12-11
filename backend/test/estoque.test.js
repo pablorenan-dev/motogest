@@ -10,6 +10,7 @@ import autenticar from '../src/middlewares/autenticar.js';
 import produtos from '../src/routes/produtoRoutes.js';
 import vendas from '../src/routes/vendaRoutes.js';
 import compras from '../src/routes/compraRoutes.js';
+import categorias from '../src/routes/categoriaRoutes.js';
 
 test('cadastro, estoque e organização em PostgreSQL temporário', async t => {
     const db = new PGlite();
@@ -21,6 +22,8 @@ test('cadastro, estoque e organização em PostgreSQL temporário', async t => {
     t.mock.method(pool, 'query', query);
     t.mock.method(pool, 'connect', async () => ({ query, release() {} }));
     await db.exec(`
+        CREATE TABLE organizacao (idorganizacao int PRIMARY KEY);
+        INSERT INTO organizacao VALUES (1),(2);
         CREATE TABLE produto (idproduto serial PRIMARY KEY, nomeproduto text NOT NULL,
             descricaoproduto text, precoproduto numeric, quantidadeproduto int, quantidademinimaproduto int, idorganizacao int);
         INSERT INTO produto VALUES (100, 'Anterior', null, 15, 3, 1, 1), (101, 'Outra oficina', null, 7, 9, 2, 2);
@@ -38,11 +41,14 @@ test('cadastro, estoque e organização em PostgreSQL temporário', async t => {
     `);
     await db.exec(await readFile(new URL('../migrations/001_produto_campos_opcionais.sql', import.meta.url), 'utf8'));
     await db.exec(await readFile(new URL('../migrations/002_produto_foto.sql', import.meta.url), 'utf8'));
+    await db.exec("UPDATE produto SET categoria=' Elétrica ', subcategoria='Cabos' WHERE idproduto=100");
+    await db.exec(await readFile(new URL('../migrations/003_categorias.sql', import.meta.url), 'utf8'));
+    await db.exec(await readFile(new URL('../migrations/004_categoria_cor.sql', import.meta.url), 'utf8'));
     const servicos = (await import('../src/routes/servicoRoutes.js')).default;
     process.env.JWT_SECRET = 'segredo-apenas-para-teste-local';
     const app = express();
     app.use(express.json(), autenticar);
-    for (const [nome, router] of Object.entries({ produtos, vendas, compras, servicos })) app.use('/' + nome, router);
+    for (const [nome, router] of Object.entries({ produtos, vendas, compras, servicos, categorias })) app.use('/' + nome, router);
     const server = app.listen(0, '127.0.0.1');
     await new Promise(resolve => server.once('listening', resolve));
     t.after(() => new Promise(resolve => server.close(resolve)));
@@ -56,6 +62,36 @@ test('cadastro, estoque e organização em PostgreSQL temporário', async t => {
         return dados;
     }
     const listar = () => api('GET', '/produtos/1');
+    await t.test('migração, manutenção e isolamento das categorias', async () => {
+        const [antiga] = await api('GET','/categorias');
+        assert.equal(antiga.produtos,1);
+        const raiz = '/categorias/' + antiga.idcategoria;
+        assert.equal(antiga.cor,'#377659');
+        await api('POST','/categorias',{nome:'Sem cor'},400);
+        await api('POST','/categorias',{nome:'  ELÉTRICA ',cor:'#123456'},409);
+        const outra = await api('POST','/categorias',{nome:' elÉtrica ',cor:'#123456'},201,2);
+        await api('PUT',raiz,{nome:'Fora'},404,2);
+        await api('PUT','/produtos/100',{idcategoria:outra.idcategoria},400);
+        const nova = await api('POST','/categorias',{nome:'Motor',cor:'#0a0b0c'},201);
+        const sub = await api('POST','/categorias/'+nova.idcategoria+'/subcategorias',{nome:'Pistão'},201);
+        await api('PUT','/produtos/100',{idsubcategoria:sub.idsubcategoria},400);
+        await api('PUT',raiz,{nome:'Ignição',cor:'#377659'});
+        const subRota = raiz+'/subcategorias/'+antiga.subcategorias[0].idsubcategoria;
+        await api('PUT',subRota,{nome:'Fiação'});
+        let p=(await listar()).find(p=>p.idproduto===100);
+        assert.equal(p.categoria,'Ignição');
+        assert.equal(p.subcategoria,'Fiação');
+        await api('DELETE',raiz,{},409);
+        await api('DELETE',raiz,{confirmar:true,destino:outra.idcategoria},400);
+        await api('DELETE',raiz,{confirmar:true,destino:nova.idcategoria});
+        p=(await listar()).find(p=>p.idproduto===100);
+        assert.equal(p.categoria,'Motor');
+        assert.equal(p.idsubcategoria,null);
+        await api('PUT','/produtos/100',{idsubcategoria:sub.idsubcategoria});
+        await api('DELETE','/categorias/'+nova.idcategoria+'/subcategorias/'+sub.idsubcategoria);
+        await api('DELETE','/categorias/'+nova.idcategoria,{confirmar:true});
+        assert.equal((await listar()).find(p=>p.idproduto===100).categoria,null);
+    });
     await t.test('enviar, consultar, trocar e remover foto com isolamento por organização', async () => {
         const base = 'http://127.0.0.1:' + server.address().port + '/produtos';
         const headers = org => ({ Authorization: 'Bearer ' + jwt.sign({ idOrganizacao: org }, process.env.JWT_SECRET) });

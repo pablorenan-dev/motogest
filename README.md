@@ -446,7 +446,11 @@ Desenvolvido como parte do módulo de Laboratório de Empreendedorismo e Prátic
 
 ## Cadastro de produtos e estoque
 
-O cadastro requer nome e preço de venda. Quantidade e mínimo começam em zero. Um custo vazio indica custo desconhecido. O formulário aceita categorias e subcategorias digitadas pela oficina e sugere valores dos produtos da própria organização. “Sem categoria” identifica uma categoria vazia apenas na tela.
+O cadastro requer nome e preço de venda. Quantidade e mínimo começam em zero. Um custo vazio indica custo desconhecido. Gerencie os nomes, cores e subcategorias em **Configurações → Categorias**. Ao excluir uma categoria, escolha o destino dos produtos. A subcategoria é limpa na transferência. O estoque também permite criar uma categoria pelo seletor. “Sem categoria” identifica uma categoria vazia apenas na tela.
+
+A versão com gerenciamento de categorias requer a migration manual [003_categorias.sql](backend/migrations/003_categorias.sql), após as migrations 001 e 002. Valide a 003 em homologação antes de atualizar a API do ambiente de destino. Ela consolida os nomes legados por organização e vincula as subcategorias à categoria de origem. Um produto antigo com somente texto de subcategoria mantém esse texto para consulta e pode ser classificado depois. As colunas de texto continuam disponíveis aos clientes antigos.
+
+Depois da 003, aplique a [migration 004](backend/migrations/004_categoria_cor.sql) para exigir cor nas categorias. Ela usa verde (`#377659`) para categorias legadas sem cor. O formulário de categoria solicita nome e cor; a descrição continua disponível nas subcategorias.
 
 A API usa os campos básicos em camelCase já aceitos pelos clientes e os 14 campos adicionais com os nomes da migration `backend/migrations/001_produto_campos_opcionais.sql`. O PUT aceita edições parciais. Envie uma string vazia ou `null` para limpar um campo opcional. Envie códigos como texto para preservar os zeros iniciais. A organização vem do JWT.
 

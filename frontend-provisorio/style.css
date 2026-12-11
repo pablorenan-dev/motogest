@@ -1729,8 +1729,41 @@ body {
 .filtros-estoque { background: #f3f7f5; border: 1px solid #d8e2dc; padding: 16px; border-radius: 10px; }
 .filtros-estoque label, .campos-produto label { display: grid; gap: 5px; font-size: 14px; }
 .campos-produto label[hidden] { display: none; }
-.editor-foto { display:flex; align-items:center; gap:18px; padding:16px; margin:14px 0; border:1px solid #d4e4da; background:#f5f9f6; border-radius:10px; }
-.quadro-foto { flex:0 0 100px; height:100px; display:grid; place-items:center; border:1px dashed #aac2b4; border-radius:7px; overflow:hidden; background:white; color:#54685b; font-size:13px; }
+.gestao-categorias { margin-bottom:20px; }
+.gestao-categorias header, .resumo-estoque, .linha-subcategoria { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.gestao-categorias header { justify-content:space-between; margin-bottom:12px; }
+.gestao-categorias h2 { font-size:19px; margin:0; }
+.gestao-categorias label, #dialog-categoria label { display:grid; gap:5px; font-size:14px; }
+.gestao-categorias input, #dialog-categoria input:not([type=checkbox]), #dialog-categoria textarea, #dialog-categoria select, #editor select { box-sizing:border-box; width:100%; min-width:0; padding:8px; border:1px solid #bacac0; border-radius:6px; font:inherit; }
+#lista-categorias details { border-bottom:1px solid #dce5df; padding:10px 0; }
+#lista-categorias summary, .rotulo-categoria { border-left:4px solid; padding-left:8px; }
+#lista-categorias summary { cursor:pointer; font-weight:600; }
+#lista-categorias button, #limpar-filtros, #cancelar-categoria { padding:6px 10px; margin:5px 4px 0 0; border:1px solid #bdcbc2; background:white; border-radius:6px; cursor:pointer; }
+.linha-subcategoria { padding:8px 0 0 14px; font-size:14px; }
+.linha-subcategoria span { flex:1; overflow-wrap:anywhere; }
+#dialog-categoria { margin:auto; padding:22px; width:min(430px,92vw); box-sizing:border-box; border:1px solid #c5d4cb; border-radius:12px; }
+#dialog-categoria::backdrop { background:rgb(0 0 0 / 50%); }
+#dialog-categoria label { margin:10px 0; }
+#dialog-categoria [hidden] { display:none; }
+#dialog-categoria input[type=color] { height:40px; }
+#dialog-categoria #campo-cor label { display:flex; align-items:center; }
+#categoria-rapida { box-sizing:border-box; width:min(360px,92vw); margin:auto; padding:20px; border:1px solid #c5d4cb; border-radius:12px; }
+#categoria-rapida::backdrop { background:rgb(0 0 0 / 35%); }
+#categoria-rapida label { display:grid; gap:4px; margin:10px 0; }
+#categoria-rapida input { border:1px solid #bacac0; padding:6px; border-radius:5px; }
+#erro-categoria { color:#922a25; }
+.resumo-estoque { margin-bottom:14px; }
+.resumo-estoque span { background:white; border:1px solid #d5e1d9; border-radius:7px; padding:8px 12px; font-size:14px; }
+.resumo-estoque strong { margin-left:5px; }
+#lista-pecas { overflow-x:auto; }
+.tabela-estoque { border-collapse:collapse; width:100%; background:#fff; text-align:left; font-size:14px; }
+.tabela-estoque th, .tabela-estoque td { padding:8px 10px; border-bottom:1px solid #dbe5df; }
+.tabela-estoque th { background:#eef4f0; font-size:13px; }
+.tabela-estoque :is(td,th):first-child { width:1%; padding-right:0; }
+.tabela-estoque td .foto-produto { width:72px; height:72px; }
+.tabela-estoque .item-actions { white-space:nowrap; }
+.editor-foto { display:flex; align-items:center; gap:12px; padding:12px; margin:10px 0; border:1px solid #d4e4da; background:#f5f9f6; border-radius:10px; }
+.quadro-foto { flex:0 0 clamp(112px,32vw,168px); aspect-ratio:1; display:grid; grid-template: minmax(0,1fr) / minmax(0,1fr); place-items:center; border:1px dashed #aac2b4; border-radius:7px; overflow:hidden; background:white; color:#54685b; font-size:13px; }
 .quadro-foto img { width:100%; height:100%; object-fit:contain; }
 .acoes-foto { display:flex; flex-wrap:wrap; align-items:center; gap:7px 12px; min-width:0; }
 .acoes-foto strong, .acoes-foto small, #aviso-foto { width:100%; }
@@ -1754,7 +1787,7 @@ body {
 .alerta-estoque { display: table; color: #823a19; background: #fff0df; padding: 2px 6px; border-radius: 4px; font-size: 12px; margin-top: 3px; }
 #lista-pecas.cards-estoque { grid-template-columns: repeat(auto-fill, minmax(min(225px, 100%), 1fr)); }
 .cards-estoque .linha-produto { grid-template-columns: 1fr; align-content: start; gap: 9px; }
-.cards-estoque .foto-produto { width: 100%; height: 100px; }
+.cards-estoque .foto-produto { width:100%; height:auto; aspect-ratio: 3 / 2; }
 #editor { box-sizing: border-box; margin: auto; border: 1px solid #d8e2dc; border-radius: 12px; width: min(640px, 94vw); max-height: 90vh; padding: 22px; }
 #editor::backdrop { background: rgb(0 0 0 / 50%); }
 #editor h2 { margin: 0 0 16px; }

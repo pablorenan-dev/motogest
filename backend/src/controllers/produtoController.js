@@ -3,7 +3,8 @@ import pool from '../config/db.js';
 const campos = [
     'nomeProduto', 'precoProduto', 'quantidadeProduto', 'quantidadeMinimaProduto', 'descricaoProduto',
     'sku', 'codigofabricante', 'codigobarras', 'marca', 'categoria', 'subcategoria', 'compatibilidade',
-    'localizacao', 'fotourl', 'precocusto', 'unidadecomercial', 'ncm', 'cest', 'origemfiscal'
+    'localizacao', 'fotourl', 'precocusto', 'unidadecomercial', 'ncm', 'cest', 'origemfiscal',
+    'idcategoria', 'idsubcategoria'
 ];
 
 function normalizar(campo, entrada) {
@@ -35,6 +36,8 @@ function normalizar(campo, entrada) {
 }
 
 function falha(res, erro) {
+    if (['22P02', '23514'].includes(erro.code) || (erro.code === '23503' && /categoria/.test(erro.constraint ?? '')))
+        return res.status(400).json({ error: 'Confira a categoria e a subcategoria selecionadas.' });
     if (erro.code === '23503') return res.status(409).json({ error: 'Produto vinculado a outro registro.' });
     return res.status(500).json({ error: 'Erro ao acessar os produtos.' });
 }
@@ -43,10 +46,24 @@ export async function getProdutos(req, res) {
     const org = req.usuario.idOrganizacao;
     if (String(org) !== req.params.idOrganizacao) return res.status(403).json({ error: 'Organização inválida.' });
     try {
-        const result = await pool.query(`SELECT p.*, f.idproduto IS NOT NULL AS temfoto FROM produto p
+        const result = await pool.query(`SELECT p.*, COALESCE(c.nome,p.categoria) AS categoria,
+            COALESCE(s.nome,p.subcategoria) AS subcategoria, c.cor AS corcategoria, f.idproduto IS NOT NULL AS temfoto FROM produto p
+            LEFT JOIN categoria c ON c.idcategoria=p.idcategoria AND c.idorganizacao=p.idorganizacao
+            LEFT JOIN subcategoria s ON s.idsubcategoria=p.idsubcategoria AND s.idcategoria=p.idcategoria
             LEFT JOIN produto_foto f USING (idproduto) WHERE p.idorganizacao = $1 ORDER BY p.nomeproduto`, [org]);
         return res.json(result.rows);
-    } catch (erro) { return falha(res, erro); }
+    } catch (erro) {
+        // Durante a preparação da migration 003, os módulos existentes ainda consultam o estoque.
+        if (erro.code === '42P01') {
+            try {
+                const legado = await pool.query(`SELECT p.*, f.idproduto IS NOT NULL AS temfoto
+                    FROM produto p LEFT JOIN produto_foto f USING (idproduto)
+                    WHERE p.idorganizacao=$1 ORDER BY p.nomeproduto`, [org]);
+                return res.json(legado.rows);
+            } catch (erroLegado) { return falha(res, erroLegado); }
+        }
+        return falha(res, erro);
+    }
 }
 
 export async function getFoto(req, res) {
@@ -65,7 +82,8 @@ async function salvar(req, res, criar) {
         return res.status(403).json({ error: 'Organização inválida.' });
 
     if (req.fotoProduto) body.fotourl = null;
-    const enviados = campos.filter(c => criar || Object.hasOwn(body, c));
+    const enviados = campos.filter(c => Object.hasOwn(body, c) ||
+        (criar && ['nomeProduto','precoProduto','quantidadeProduto','quantidadeMinimaProduto'].includes(c)));
     if (!enviados.length) return res.status(400).json({ error: 'Informe os campos a atualizar.' });
     let valores;
     try {

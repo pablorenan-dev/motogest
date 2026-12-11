@@ -25,12 +25,14 @@
 
     <main class="main-content inventario">
         <header class="estoque-header"><h1>Estoque</h1><button id="novo-produto" class="btn-confirm">Adicionar produto</button></header>
+        <div class="resumo-estoque"><span>Produtos <strong id="total-estoque">—</strong></span><span>Estoque baixo <strong id="total-baixo">—</strong></span><span>Sem estoque <strong id="total-zero">—</strong></span></div>
         <section class="filtros-estoque" aria-label="Filtros de estoque">
             <label class="busca">Pesquisar<input id="busca" type="search" placeholder="Nome, descrição, códigos ou compatibilidade"></label>
             <label>Categoria<select id="categoria"><option value="">Todas</option></select></label>
             <label>Subcategoria<select id="subcategoria"><option value="">Todas</option></select></label>
             <label>Marca<select id="marca"><option value="">Todas</option></select></label>
-            <label class="check"><input id="baixo" type="checkbox"> Apenas estoque baixo</label>
+            <label>Disponibilidade<select id="disponibilidade"><option value="">Todas</option><option value="disponivel">Disponíveis</option><option value="baixo">Estoque baixo</option><option value="zero">Sem estoque</option></select></label>
+            <button id="limpar-filtros" type="button">Limpar filtros</button>
         </section>
         <div class="barra-estoque">
             <span id="resultado" role="status">Carregando estoque…</span>
@@ -70,8 +72,8 @@
             </div></fieldset>
             <details><summary>Informações complementares</summary><div class="campos-produto">
                 <label>Ou usar uma URL de imagem<input name="fotourl" type="url" placeholder="https://…"></label>
-                <label>Categoria<input name="categoria" list="categorias"></label>
-                <label>Subcategoria<input name="subcategoria" list="subcategorias"></label>
+                <label>Categoria<select name="idcategoria"></select></label>
+                <label>Subcategoria<select name="idsubcategoria"></select></label>
                 <label>Marca<input name="marca" list="marcas"></label>
                 <label>Código interno (SKU)<input name="sku"></label>
                 <label>Código do fabricante<input name="codigofabricante"></label>
@@ -93,9 +95,19 @@
             <div class="modal-actions"><button type="button" id="cancelar" class="btn-cancel">Cancelar</button><button class="btn-confirm" type="submit">Salvar produto</button></div>
         </form>
     </dialog>
-    <datalist id="categorias"></datalist><datalist id="subcategorias"></datalist><datalist id="marcas"></datalist>
+    <datalist id="marcas"></datalist>
+    <dialog id="categoria-rapida" aria-labelledby="titulo-categoria-rapida">
+        <form id="form-categoria-rapida">
+            <h2 id="titulo-categoria-rapida">Criar categoria</h2>
+            <label>Nome<input name="nome" required autofocus></label>
+            <label>Cor da categoria<input name="cor" type="color" value="#377659"></label>
+            <p role="alert"></p>
+            <div class="modal-actions"><button type="button" class="btn-cancel">Cancelar</button><button type="submit" class="btn-confirm">Criar categoria</button></div>
+        </form>
+    </dialog>
     <script src="config.js"></script>
     <script src="app.js"></script>
+    <script src="catalogo.js"></script>
     <script src="estoque.js"></script>
 </body>
 </html>
