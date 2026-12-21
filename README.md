@@ -24,6 +24,7 @@ motogest/
 │   ├── chats.html             # Mensagens WhatsApp (layout três painéis)
 │   ├── configuracoes.html     # Conexão WhatsApp via QR, conta e logout
 │   ├── app.js                 # Funções compartilhadas (auth guard, fetchAutenticado)
+│   ├── demo.js                # Modo demonstração (dados inventados, só no navegador)
 │   └── style.css              # Estilos globais
 └── backend/
     ├── src/
@@ -36,6 +37,12 @@ motogest/
     ├── app.js                  # Configuração Express + registro de rotas
     └── src/server.js           # Entry point
 ```
+
+---
+
+## 🧪 Demonstração
+
+Abra `login.html?demo=1` ou clique em "Entrar na demonstração" no login. Os dados são inventados e ficam só no navegador: nada chega na API nem no banco. A lógica fica no `frontend-provisorio/demo.js`.
 
 ---
 
