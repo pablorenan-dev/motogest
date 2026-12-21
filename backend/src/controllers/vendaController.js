@@ -1,4 +1,5 @@
 import pool from '../config/db.js';
+import { ErroVenda, agruparItens, travarProdutos, gravarVenda, centavosParaReais } from '../services/vendaService.js';
 
 export const getVendas = async (req, res) => {
     const { idOrganizacao } = req.usuario;
@@ -48,10 +49,14 @@ export const criarVenda = async (req, res) => {
 
     if (req.body.idOrganizacao != null && String(req.body.idOrganizacao) !== String(idOrganizacao))
         return res.status(403).json({ error: 'Organização inválida.' });
-    if (!idOrganizacao || !Array.isArray(itens) || !itens.length || itens.some(item =>
-        !item?.idProduto || !Number.isSafeInteger(Number(item.quantidade)) || Number(item.quantidade) <= 0 ||
-        !/^\d+(\.\d{1,2})?$/.test(item.precoUnitario))) {
-        return res.status(400).json({ error: 'Informe itens com quantidade e preço válidos.' });
+    if (!idOrganizacao) return res.status(403).json({ error: 'Organização inválida.' });
+
+    // O navegador ainda manda precoUnitario, mas ele é ignorado: o preço vem do cadastro do produto.
+    let itensAgrupados;
+    try {
+        itensAgrupados = agruparItens(itens);
+    } catch (error) {
+        return res.status(error.status ?? 400).json({ error: error.message });
     }
 
     const client = await pool.connect();
@@ -59,87 +64,97 @@ export const criarVenda = async (req, res) => {
     try {
         await client.query('BEGIN');
 
-        // Cria a venda
-        const vendaResult = await client.query(
-            'INSERT INTO venda (idorganizacao, idservico, observacoes) VALUES ($1, $2, $3) RETURNING idvenda',
-            [idOrganizacao, idServico ?? null, observacoes ?? null]
-        );
-        const idVenda = vendaResult.rows[0].idvenda;
-
-        // Insere os itens, subtrai estoque e acumula total
-        let valorTotal = 0;
-
-        for (const item of itens) {
-            const estoque = await client.query(
-                'SELECT quantidadeproduto, nomeproduto FROM produto WHERE idproduto = $1 AND idorganizacao = $2 FOR UPDATE',
-                [item.idProduto, idOrganizacao]
+        if (idServico != null) {
+            const servico = await client.query(
+                'SELECT 1 FROM servico WHERE idservico = $1 AND idorganizacao = $2',
+                [idServico, idOrganizacao]
             );
-
-            if (estoque.rows.length === 0) {
-                await client.query('ROLLBACK');
-                return res.status(404).json({ error: `Produto ${item.idProduto} não encontrado.` });
-            }
-
-            if (estoque.rows[0].quantidadeproduto < item.quantidade) {
-                await client.query('ROLLBACK');
-                return res.status(400).json({
-                    error: `Estoque insuficiente para "${estoque.rows[0].nomeproduto}". Disponível: ${estoque.rows[0].quantidadeproduto}, solicitado: ${item.quantidade}.`
-                });
-            }
-
-            await client.query(
-                'INSERT INTO itemvenda (idvenda, idproduto, quantidade, precounitario) VALUES ($1, $2, $3, $4)',
-                [idVenda, item.idProduto, item.quantidade, item.precoUnitario]
-            );
-
-            await client.query(
-                'UPDATE produto SET quantidadeproduto = quantidadeproduto - $1 WHERE idproduto = $2 AND idorganizacao = $3',
-                [item.quantidade, item.idProduto, idOrganizacao]
-            );
-
-            valorTotal += item.quantidade * item.precoUnitario;
+            if (servico.rows.length === 0) throw new ErroVenda(404, 'Serviço não encontrado.');
         }
 
-        // Salva o total calculado
-        await client.query(
-            'UPDATE venda SET valortotal = $1 WHERE idvenda = $2',
-            [valorTotal, idVenda]
-        );
+        const produtos = await travarProdutos(client, idOrganizacao, itensAgrupados);
+        const { idVenda, totalCentavos } = await gravarVenda(client, { idOrganizacao, idServico, observacoes, itens: produtos });
 
         await client.query('COMMIT');
 
         return res.status(201).json({
             message: 'Venda registrada com sucesso.',
             idvenda: idVenda,
-            valortotal: valorTotal
+            valortotal: Number(centavosParaReais(totalCentavos))
         });
 
     } catch (error) {
         await client.query('ROLLBACK');
-        console.error(error);
-        return res.status(500).json({ error: 'Erro interno do servidor.' });
+        return responderErro(res, error);
     } finally {
         client.release();
     }
 };
 
+// Exclui a venda e devolve as peças ao estoque, tudo na mesma transação.
+// Venda paga por cartão não pode ser apagada por aqui: o pagamento precisa ser cancelado/estornado antes.
 export const deletarVenda = async (req, res) => {
     const { idVenda } = req.params;
+    const { idOrganizacao } = req.usuario;
+
+    const client = await pool.connect();
 
     try {
-        const result = await pool.query(
-            'DELETE FROM venda WHERE idvenda = $1 AND idorganizacao = $2 RETURNING idvenda',
-            [idVenda, req.usuario.idOrganizacao]
-        );
+        await client.query('BEGIN');
 
-        if (result.rows.length === 0) {
-            return res.status(404).json({ error: 'Venda não encontrada.' });
+        const venda = await client.query(
+            'SELECT idvenda FROM venda WHERE idvenda = $1 AND idorganizacao = $2 FOR UPDATE',
+            [idVenda, idOrganizacao]
+        );
+        if (venda.rows.length === 0) throw new ErroVenda(404, 'Venda não encontrada.');
+
+        // A tabela de pagamentos só existe depois da migration 005.
+        const temPagamentos = await client.query("SELECT to_regclass('intencao_pagamento') IS NOT NULL AS existe");
+        if (temPagamentos.rows[0].existe) {
+            const paga = await client.query('SELECT 1 FROM intencao_pagamento WHERE idvenda = $1', [idVenda]);
+            if (paga.rows.length > 0) {
+                throw new ErroVenda(409, 'Esta venda foi paga por cartão. Cancele o pagamento antes de excluir.');
+            }
         }
 
-        return res.status(200).json({ message: 'Venda deletada com sucesso.' });
+        // Trava os produtos em ordem fixa antes de devolver o saldo
+        const itens = await client.query(
+            `SELECT iv.idproduto, sum(iv.quantidade)::int AS quantidade
+             FROM itemvenda iv
+             WHERE iv.idvenda = $1
+             GROUP BY iv.idproduto
+             ORDER BY iv.idproduto`,
+            [idVenda]
+        );
+        for (const item of itens.rows) {
+            await client.query(
+                'SELECT 1 FROM produto WHERE idproduto = $1 AND idorganizacao = $2 FOR UPDATE',
+                [item.idproduto, idOrganizacao]
+            );
+            await client.query(
+                'UPDATE produto SET quantidadeproduto = COALESCE(quantidadeproduto, 0) + $1 WHERE idproduto = $2 AND idorganizacao = $3',
+                [item.quantidade, item.idproduto, idOrganizacao]
+            );
+        }
+
+        await client.query('DELETE FROM itemvenda WHERE idvenda = $1', [idVenda]);
+        await client.query('DELETE FROM venda WHERE idvenda = $1 AND idorganizacao = $2', [idVenda, idOrganizacao]);
+
+        await client.query('COMMIT');
+        return res.status(200).json({ message: 'Venda deletada e estoque devolvido com sucesso.' });
 
     } catch (error) {
-        console.error(error);
-        return res.status(500).json({ error: 'Erro interno do servidor.' });
+        await client.query('ROLLBACK');
+        return responderErro(res, error);
+    } finally {
+        client.release();
     }
 };
+
+function responderErro(res, error) {
+    if (error instanceof ErroVenda) return res.status(error.status).json({ error: error.message });
+    // 22P02 = texto que não converte para o tipo do id (ex.: "abc" num id inteiro)
+    if (error?.code === '22P02') return res.status(400).json({ error: 'Identificador inválido.' });
+    console.error(error);
+    return res.status(500).json({ error: 'Erro interno do servidor.' });
+}

@@ -163,7 +163,8 @@ test('cadastro, estoque e organização em PostgreSQL temporário', async t => {
         assert.equal((await listar()).find(p => p.idproduto === id).quantidadeproduto, 2);
         assert.equal((await listar()).find(p => p.idproduto === 100).quantidadeproduto, 2);
         const [venda] = await api('GET', '/vendas/1');
-        assert.equal(Number(venda.valortotal), 45);
+        // O corpo manda precoUnitario 15, mas o total usa o preço do cadastro: 2 x 30 + 1 x 15
+        assert.equal(Number(venda.valortotal), 75);
         assert.equal(venda.itens.length, 2);
         assert.equal((await api('GET', '/compras/1'))[0].itens[0].nomeproduto, 'Novo');
         await api('DELETE', '/produtos/' + id, undefined, 409);
