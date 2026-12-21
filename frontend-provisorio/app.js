@@ -1361,7 +1361,9 @@ let servicos = [];
             setupFiltroServico();
             injetarNomeOrg();
             const autoEdit = new URLSearchParams(location.search).get('autoEdit');
-            if (autoEdit) abrirModalEditarServico(parseInt(autoEdit));
+            // O id pode ser número ou UUID, então compara como texto
+            const servicoParaEditar = servicos.find(s => String(s.idservico) === autoEdit);
+            if (servicoParaEditar) abrirModalEditarServico(servicoParaEditar.idservico);
         });
 
         // ================= LOGS WHATSAPP =================

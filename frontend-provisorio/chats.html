@@ -116,7 +116,7 @@
     </div>
 
     <script>
-    const API = 'http://localhost:3001/api';
+    const API = 'https://motogest-hnz8.onrender.com/api';
     const token = localStorage.getItem('token');
     if (!token) window.location.href = 'login.html';
 
@@ -192,7 +192,7 @@
             const ativo    = c.jid === chatAtual ? 'chat-item-active' : '';
             const badge    = c.naoLidas > 0 ? `<span class="chat-badge">${c.naoLidas}</span>` : '';
             return `
-            <div class="chat-item ${ativo}" onclick="selecionarChat('${c.jid}', '${escHtml(c.nome)}')">
+            <div class="chat-item ${ativo}" data-jid="${escHtml(c.jid)}" data-nome="${escHtml(c.nome)}" onclick="selecionarChat(this.dataset.jid, this.dataset.nome)">
                 <div class="chat-item-av" style="background:${cor}">${iniciais}</div>
                 <div class="chat-item-info">
                     <div class="chat-item-row">
@@ -265,17 +265,17 @@
         let mediaHtml = '';
         if (msg.mediaBase64) {
             if (msg.mediaType === 'image') {
-                mediaHtml = `<img class="msg-img" src="${msg.mediaBase64}" onclick="abrirLightbox(this.src)" title="Clique para ampliar">`;
+                mediaHtml = `<img class="msg-img" src="${escHtml(msg.mediaBase64)}" onclick="abrirLightbox(this.src)" title="Clique para ampliar">`;
             } else if (msg.mediaType === 'audio') {
-                mediaHtml = `<audio class="msg-audio" controls src="${msg.mediaBase64}"></audio>`;
+                mediaHtml = `<audio class="msg-audio" controls src="${escHtml(msg.mediaBase64)}"></audio>`;
             }
         } else if (msg.mediaType === 'video') {
             mediaHtml = `<div class="msg-media-placeholder">🎥 Vídeo
-                <button class="btn-baixar-media" onclick="baixarMedia('${msg.jid}','${msg.id}','video',this)">⬇ Baixar</button>
+                <button class="btn-baixar-media" data-jid="${escHtml(msg.jid)}" data-id="${escHtml(msg.id)}" onclick="baixarMedia(this.dataset.jid, this.dataset.id, 'video', this)">⬇ Baixar</button>
             </div>`;
         } else if (msg.mediaType === 'document') {
             mediaHtml = `<div class="msg-media-placeholder">📄 ${escHtml(msg.body || 'Arquivo')}
-                <button class="btn-baixar-media" onclick="baixarMedia('${msg.jid}','${msg.id}','doc',this)">⬇ Baixar</button>
+                <button class="btn-baixar-media" data-jid="${escHtml(msg.jid)}" data-id="${escHtml(msg.id)}" onclick="baixarMedia(this.dataset.jid, this.dataset.id, 'doc', this)">⬇ Baixar</button>
             </div>`;
         }
 

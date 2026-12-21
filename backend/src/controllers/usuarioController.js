@@ -1,5 +1,5 @@
 import pool from '../config/db.js';
-import { criptografarSenha } from '../services/senhaService.js';
+import { conferirSenha, criptografarSenha } from '../services/senhaService.js';
 
 export const getUsuarios = async (req, res) => {
     const { idOrganizacao } = req.params;
@@ -58,13 +58,25 @@ export const criarUsuario = async (req, res) => {
 
 export const editarUsuario = async (req, res) => {
     const { idUsuario } = req.params;
-    const { nomeUsuario, emailUsuario, senhaUsuario } = req.body;
+    const { nomeUsuario, emailUsuario, senhaUsuario, senhaAtual } = req.body;
 
     if (!nomeUsuario || !emailUsuario) {
         return res.status(400).json({ error: 'Nome e email são obrigatórios.' });
     }
 
     try {
+        // Pra trocar uma senha, quem está logado confirma com a própria senha atual
+        if (senhaUsuario) {
+            const logado = await pool.query(
+                'SELECT idusuario, senhausuario FROM usuario WHERE idusuario = $1',
+                [req.usuario.idUsuario]
+            );
+            const senhaConfere = logado.rows.length > 0 && await conferirSenha(logado.rows[0], senhaAtual);
+            if (!senhaConfere) {
+                return res.status(403).json({ error: 'A senha atual está incorreta.' });
+            }
+        }
+
         const emailExiste = await pool.query(
             'SELECT 1 FROM usuario WHERE emailusuario = $1 AND idusuario != $2',
             [emailUsuario, idUsuario]

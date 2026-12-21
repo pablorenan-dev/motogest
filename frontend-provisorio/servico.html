@@ -98,13 +98,13 @@
     </div>
 
     <script>
-        const API_URL = 'http://localhost:3001/api';
+        const API_URL = 'https://motogest-hnz8.onrender.com/api';
         const params = new URLSearchParams(location.search);
         const idServico = params.get('id');
 
         async function fetchAuth(url, opts = {}) {
             const salvo = localStorage.getItem('usuarioLogado');
-            if (!salvo) { window.location.href = 'index.html'; return null; }
+            if (!salvo) { window.location.href = 'login.html'; return null; }
             const { token } = JSON.parse(salvo);
             return fetch(url, {
                 ...opts,

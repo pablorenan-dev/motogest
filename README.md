@@ -250,7 +250,7 @@ Cria organização e usuário em uma única transação e retorna o token (já e
 |--------|------|-----------|
 | `GET` | `/usuarios/:idOrganizacao` | Lista usuários da organização |
 | `POST` | `/usuarios` | Cria usuário |
-| `PUT` | `/usuarios/:idUsuario` | Edita nome, email e senha (senha opcional) |
+| `PUT` | `/usuarios/:idUsuario` | Edita nome, email e senha (pra trocar a senha, manda `senhaUsuario` com a nova e `senhaAtual`) |
 | `DELETE` | `/usuarios/:idUsuario` | Remove |
 
 ---
