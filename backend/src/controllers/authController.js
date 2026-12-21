@@ -1,5 +1,6 @@
 import pool from '../config/db.js';
 import jwt from 'jsonwebtoken';
+import { conferirSenha, criptografarSenha } from '../services/senhaService.js';
 
 export const registro = async (req, res) => {
     const { nomeUsuario, emailUsuario, senhaUsuario, nomeOrganizacao } = req.body;
@@ -18,6 +19,8 @@ export const registro = async (req, res) => {
             return res.status(409).json({ error: 'E-mail já cadastrado.' });
         }
 
+        const senhaCriptografada = await criptografarSenha(senhaUsuario);
+
         await client.query('BEGIN');
 
         const orgResult = await client.query(
@@ -30,7 +33,7 @@ export const registro = async (req, res) => {
             `INSERT INTO usuario (nomeusuario, emailusuario, senhausuario, idorganizacao)
              VALUES ($1, $2, $3, $4)
              RETURNING idusuario, nomeusuario, emailusuario, idorganizacao`,
-            [nomeUsuario, emailUsuario, senhaUsuario, idOrganizacao]
+            [nomeUsuario, emailUsuario, senhaCriptografada, idOrganizacao]
         );
 
         await client.query('COMMIT');
@@ -55,41 +58,6 @@ export const registro = async (req, res) => {
     }
 };
 
-export const cadastro = async (req, res) => {
-    const { nomeUsuario, emailUsuario, senhaUsuario, idOrganizacao } = req.body;
-
-    if (!nomeUsuario || !emailUsuario || !senhaUsuario || !idOrganizacao) {
-        return res.status(400).json({ error: 'Todos os campos são obrigatórios.' });
-    }
-
-    try {
-        const emailExiste = await pool.query(
-            'SELECT 1 FROM usuario WHERE "emailUsuario" = $1',
-            [emailUsuario]
-        );
-
-        if (emailExiste.rows.length > 0) {
-            return res.status(409).json({ error: 'Email já cadastrado.' });
-        }
-
-        const result = await pool.query(
-            `INSERT INTO usuario ("nomeUsuario", "emailUsuario", "senhaUsuario", "idOrganizacao")
-             VALUES ($1, $2, $3, $4)
-             RETURNING "idUsuario", "nomeUsuario", "emailUsuario", "idOrganizacao"`,
-            [nomeUsuario, emailUsuario, senhaUsuario, idOrganizacao]
-        );
-
-        return res.status(201).json({
-            message: 'Usuário cadastrado com sucesso.',
-            usuario: result.rows[0]
-        });
-
-    } catch (error) {
-        console.error(error);
-        return res.status(500).json({ error: 'Erro interno do servidor.' });
-    }
-};
-
 export const login = async (req, res) => {
     const { emailUsuario, senhaUsuario } = req.body;
 
@@ -99,8 +67,8 @@ export const login = async (req, res) => {
 
     try {
         const result = await pool.query(
-            'SELECT * FROM usuario WHERE emailusuario = $1 AND senhausuario = $2',
-            [emailUsuario, senhaUsuario]
+            'SELECT * FROM usuario WHERE emailusuario = $1',
+            [emailUsuario]
         );
 
         if (result.rows.length === 0) {
@@ -108,6 +76,11 @@ export const login = async (req, res) => {
         }
 
         const usuario = result.rows[0];
+
+        const senhaCorreta = await conferirSenha(usuario, senhaUsuario);
+        if (!senhaCorreta) {
+            return res.status(401).json({ error: 'Credenciais inválidas.' });
+        }
 
         const payload = {
             idUsuario: usuario.idusuario,

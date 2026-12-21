@@ -1,4 +1,5 @@
 import pool from '../config/db.js';
+import { criptografarSenha } from '../services/senhaService.js';
 
 export const getUsuarios = async (req, res) => {
     const { idOrganizacao } = req.params;
@@ -18,9 +19,10 @@ export const getUsuarios = async (req, res) => {
 };
 
 export const criarUsuario = async (req, res) => {
-    const { nomeUsuario, emailUsuario, senhaUsuario, idOrganizacao } = req.body;
+    const { nomeUsuario, emailUsuario, senhaUsuario } = req.body;
+    const idOrganizacao = req.usuario.idOrganizacao;
 
-    if (!nomeUsuario || !emailUsuario || !senhaUsuario || !idOrganizacao) {
+    if (!nomeUsuario || !emailUsuario || !senhaUsuario) {
         return res.status(400).json({ error: 'Todos os campos são obrigatórios.' });
     }
 
@@ -34,11 +36,13 @@ export const criarUsuario = async (req, res) => {
             return res.status(409).json({ error: 'Email já cadastrado.' });
         }
 
+        const senhaCriptografada = await criptografarSenha(senhaUsuario);
+
         const result = await pool.query(
             `INSERT INTO usuario (nomeusuario, emailusuario, senhausuario, idorganizacao)
              VALUES ($1, $2, $3, $4)
              RETURNING idusuario, nomeusuario, emailusuario, idorganizacao`,
-            [nomeUsuario, emailUsuario, senhaUsuario, idOrganizacao]
+            [nomeUsuario, emailUsuario, senhaCriptografada, idOrganizacao]
         );
 
         return res.status(201).json({
@@ -75,7 +79,7 @@ export const editarUsuario = async (req, res) => {
 
         if (senhaUsuario) {
             campos.push(`senhausuario = $${valores.length + 1}`);
-            valores.push(senhaUsuario);
+            valores.push(await criptografarSenha(senhaUsuario));
         }
 
         valores.push(idUsuario);

@@ -1,4 +1,5 @@
 import pool from '../config/db.js';
+import { pertenceAOrganizacao } from '../middlewares/conferirOrganizacao.js';
 
 export const getVendas = async (req, res) => {
     const { idOrganizacao } = req.params;
@@ -42,10 +43,24 @@ export const getVendas = async (req, res) => {
 };
 
 export const criarVenda = async (req, res) => {
-    const { idOrganizacao, idServico, observacoes, itens } = req.body;
+    const { idServico, observacoes, itens } = req.body;
+    const idOrganizacao = req.usuario.idOrganizacao;
 
-    if (!idOrganizacao || !itens || itens.length === 0) {
-        return res.status(400).json({ error: 'idOrganizacao e itens são obrigatórios.' });
+    if (!itens || itens.length === 0) {
+        return res.status(400).json({ error: 'itens são obrigatórios.' });
+    }
+
+    // O serviço é opcional, mas se vier tem que ser da mesma oficina
+    if (idServico) {
+        try {
+            const pertence = await pertenceAOrganizacao('servico', 'idservico', idServico, idOrganizacao);
+            if (!pertence) {
+                return res.status(404).json({ error: 'Serviço não encontrado.' });
+            }
+        } catch (error) {
+            console.error(error);
+            return res.status(500).json({ error: 'Erro interno do servidor.' });
+        }
     }
 
     const client = await pool.connect();
@@ -56,8 +71,8 @@ export const criarVenda = async (req, res) => {
         // Valida estoque antes de qualquer alteração
         for (const item of itens) {
             const estoque = await client.query(
-                'SELECT quantidadeproduto, nomeproduto FROM produto WHERE idproduto = $1',
-                [item.idProduto]
+                'SELECT quantidadeproduto, nomeproduto FROM produto WHERE idproduto = $1 AND idorganizacao = $2',
+                [item.idProduto, idOrganizacao]
             );
 
             if (estoque.rows.length === 0) {

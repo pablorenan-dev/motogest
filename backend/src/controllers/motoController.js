@@ -18,10 +18,11 @@ export const getMotos = async (req, res) => {
 };
 
 export const criarMoto = async (req, res) => {
-    const { nomeMoto, descricaoMoto, idOrganizacao } = req.body;
+    const { nomeMoto, descricaoMoto } = req.body;
+    const idOrganizacao = req.usuario.idOrganizacao;
 
-    if (!nomeMoto || !idOrganizacao) {
-        return res.status(400).json({ error: 'Nome da moto e idOrganizacao são obrigatórios.' });
+    if (!nomeMoto) {
+        return res.status(400).json({ error: 'Nome da moto é obrigatório.' });
     }
 
     try {

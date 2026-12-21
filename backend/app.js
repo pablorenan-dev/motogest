@@ -12,7 +12,7 @@ import servicoRoutes from './src/routes/servicoRoutes.js';
 import vendaRoutes from './src/routes/vendaRoutes.js';
 import compraRoutes from './src/routes/compraRoutes.js';
 import whatsappRoutes from './src/routes/whatsappRoutes.js';
-import { conectar as waConectar } from './src/services/whatsappService.js';
+import { reconectarSessoesSalvas } from './src/services/whatsappService.js';
 import pool from './src/config/db.js';
 
 const app = express();
@@ -46,7 +46,7 @@ app.use('/api/vendas', autenticar, vendaRoutes);
 app.use('/api/compras',   autenticar, compraRoutes);
 app.use('/api/whatsapp', autenticar, whatsappRoutes);
 
-// Tenta reconectar automaticamente se havia sessão salva
-waConectar().catch(() => {});
+// Tenta reconectar automaticamente as oficinas que tinham sessão salva
+reconectarSessoesSalvas().catch(() => {});
 
 export default app;
