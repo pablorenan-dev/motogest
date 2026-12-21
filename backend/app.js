@@ -13,11 +13,24 @@ import vendaRoutes from './src/routes/vendaRoutes.js';
 import compraRoutes from './src/routes/compraRoutes.js';
 import whatsappRoutes from './src/routes/whatsappRoutes.js';
 import { conectar as waConectar } from './src/services/whatsappService.js';
+import pool from './src/config/db.js';
 
 const app = express();
 
 app.use(cors());
 app.use(express.json());
+
+// Rota pública de saúde — usada pela automação keep-alive (.github/workflows/keep-alive.yml)
+// Faz uma consulta bem leve no banco pra manter a API e o Supabase acordados
+app.get('/health', async (req, res) => {
+    try {
+        await pool.query('SELECT 1');
+        res.json({ status: 'ok', banco: 'ok' });
+    } catch (erro) {
+        console.error('Erro no /health:', erro.message);
+        res.status(503).json({ status: 'erro', banco: 'fora do ar' });
+    }
+});
 
 // Rota pública — não exige token
 app.use('/api/auth', authRoutes);
