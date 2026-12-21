@@ -58,8 +58,9 @@ motogest/
     ├── src/routes/              # Um router por recurso
     ├── src/controllers/         # Regras e SQL
     ├── src/services/whatsappService.js
-    ├── migrations/              # 001 campos opcionais, 002 foto
-    └── test/estoque.test.js     # Teste de integração com PGlite
+    ├── migrations/              # 001 campos, 002 foto, 003/004 categorias, 005 pagamentos
+    ├── src/services/pagamentos/ # Fluxo de cobrança e provedor mock
+    └── test/                    # estoque.test.js e pagamento.test.js (PGlite)
 ```
 
 ## Módulos e telas
@@ -173,4 +174,4 @@ Para validar o fluxo real, abra a tela no navegador. O combinado com o responsá
 
 ## Próximos passos do produto
 
-Maquininhas **Sicredi** e **Banrisul/Vero** foram indicadas como próxima prioridade. Pix automático, emissão fiscal, múltiplos CNPJs, importação de XML e garantias ficaram para etapas futuras.
+Maquininhas **Sicredi** e **Banrisul/Vero** foram indicadas como próxima prioridade. A base já existe com um provedor mock (ver Pagamentos em [backend/AGENTS.md](backend/AGENTS.md)); nenhuma integração real foi feita. Pix automático, emissão fiscal, múltiplos CNPJs, importação de XML e garantias ficaram para etapas futuras.

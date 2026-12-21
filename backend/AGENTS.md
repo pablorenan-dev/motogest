@@ -18,3 +18,12 @@ A [migration 001](migrations/001_produto_campos_opcionais.sql) acrescenta campos
 POST e PUT aceitam JSON ou `multipart/form-data` com o arquivo no campo `foto`. [fotoProduto.js](src/middlewares/fotoProduto.js) limita o upload a 5 MB, valida JPEG, PNG ou WebP e usa Sharp para orientar e converter a imagem para WebP, com maior lado de até 1.000 pixels. O controller grava produto e imagem na mesma instrução SQL. URLs externas continuam aceitas em `fotourl`.
 
 A listagem indica a presença do arquivo com `temfoto`. Os bytes são lidos separadamente por `GET /api/produtos/:idproduto/foto`, com autenticação. Para diagnosticar a versão do backend, `GET /api/recursos/foto-produto` deve responder 204. Essa rota confirma suporte do código ao upload. A presença da tabela deve ser verificada separadamente.
+
+## Pagamentos (piloto com mock)
+
+- [Migration 005](migrations/005_pagamentos.sql) cria `empresa_vendedora` (CNPJ), `terminal_pagamento`, `intencao_pagamento` e `evento_pagamento`. É aditiva e **não idempotente**; ainda não foi aplicada em banco nenhum.
+- Rotas em `/api/pagamentos` ([pagamentoRoutes.js](src/routes/pagamentoRoutes.js)), sempre com a organização do JWT. Fluxo em [pagamentoService.js](src/services/pagamentos/pagamentoService.js).
+- O provedor é escolhido em [provedores.js](src/services/pagamentos/provedores.js). Interface comum: `iniciar`, `consultar`, `cancelar`. Só existe o [mock](src/services/pagamentos/provedorMock.js); Vero e Sicredi respondem erro claro ("nenhuma cobrança foi feita").
+- O mock só liga com `PAGAMENTO_MOCK_HABILITADO=true` e `NODE_ENV` diferente de `production`. Cenários: `aprovado`, `recusado`, `processando`, `timeout`, `timeout_recusado`, `sem_resposta`, `falha_tecnica`, `expirado` (campo `cenarioMock` no pedido ou `MOCK_PAGAMENTO_CENARIO`).
+- Regras: a cobrança congela itens e preços (centavos) do cadastro; a venda é gravada e o estoque baixa uma única vez, quando o estado vira `aprovado`. A `chaveIdempotencia` (uma por clique de cobrar) impede cobrança dupla. Sem resposta da maquininha o estado é `desconhecido`, nunca `recusado`; `POST /intencoes/:id/consultar` resolve. Aprovado sem estoque fica aprovado sem venda, com mensagem, até consultar de novo ou cancelar. Não há estorno de venda já gravada.
+- [pagamento.test.js](test/pagamento.test.js) cobre esses casos em PGlite, com uma fila que serializa as transações para simular cliques simultâneos.
