@@ -1,7 +1,15 @@
 import express from 'express';
 import { getServicos, getServicoPorId, criarServico, editarServico, deletarServico, vincularMoto, desvincularMoto, vincularContato, desvincularContato, vincularProduto, desvincularProduto } from '../controllers/servicoController.js';
+import { conferirOrganizacao, conferirRegistro } from '../middlewares/conferirOrganizacao.js';
 
 const router = express.Router();
+
+// Só passa quem é dono do que está pedindo
+router.param('idOrganizacao', conferirOrganizacao);
+router.param('idServico', conferirRegistro('servico', 'idservico'));
+router.param('idMoto', conferirRegistro('moto', 'idmoto'));
+router.param('idContato', conferirRegistro('contato', 'idcontato'));
+router.param('idProduto', conferirRegistro('produto', 'idproduto'));
 
 router.get('/detalhe/:idServico', getServicoPorId);
 router.get('/:idOrganizacao', getServicos);

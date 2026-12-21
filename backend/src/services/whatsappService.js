@@ -16,67 +16,100 @@ const AUTH_DIR   = path.join(__dirname, '../../../.whatsapp-auth');
 
 const logger = pino({ level: 'silent' });
 
-let sock     = null;
-let qrBase64 = null;
-let status   = 'disconnected'; // 'disconnected' | 'connecting' | 'qr' | 'connected'
+// Cada oficina (organização) tem a própria sessão: conexão, conversas, mensagens e fila.
+// Assim uma nunca vê nem usa o WhatsApp da outra
+const sessoes = new Map(); // idOrganizacao → sessao
 
-const config = { somenteMensagensNovas: false };
+// Devolve a sessão da oficina. Se ainda não existe, cria uma vazia
+export function pegarSessao(idOrganizacao) {
+    const id = String(idOrganizacao);
 
-const chatMap    = new Map(); // jid → chatInfo  (keyed by phone JID)
-const msgMap     = new Map(); // jid → RawMessage[] (keyed by phone JID)
-const contactMap = new Map(); // jid → nome do contato
-const lidToJid   = new Map(); // lid@lid → phone@s.whatsapp.net
-const sseSet     = new Set(); // response objects
+    if (!sessoes.has(id)) {
+        sessoes.set(id, {
+            pastaDaSessao: path.join(AUTH_DIR, id), // credenciais ficam numa pasta por oficina
+            sock:     null,
+            qrBase64: null,
+            status:   'disconnected', // 'disconnected' | 'connecting' | 'qr' | 'connected'
+            config:   { somenteMensagensNovas: false },
+
+            chatMap:    new Map(), // jid → chatInfo  (keyed by phone JID)
+            msgMap:     new Map(), // jid → RawMessage[] (keyed by phone JID)
+            contactMap: new Map(), // jid → nome do contato
+            lidToJid:   new Map(), // lid@lid → phone@s.whatsapp.net
+            sseSet:     new Set(), // response objects
+
+            loteQueue:       [],
+            loteProcessando: false,
+        });
+    }
+    return sessoes.get(id);
+}
+
+// Quando o servidor liga: reconecta cada oficina que já tinha uma sessão salva
+export async function reconectarSessoesSalvas() {
+    let itens = [];
+    try {
+        itens = await fs.readdir(AUTH_DIR, { withFileTypes: true });
+    } catch {
+        return; // a pasta ainda não existe, ninguém conectou
+    }
+
+    for (const item of itens) {
+        if (item.isDirectory()) {
+            await conectar(pegarSessao(item.name));
+        }
+    }
+}
 
 // ── SSE broadcast ─────────────────────────────────────────────────────────────
-function broadcast(evt, data) {
+function broadcast(sessao, evt, data) {
     const raw = `event: ${evt}\ndata: ${JSON.stringify(data)}\n\n`;
-    sseSet.forEach(res => {
+    sessao.sseSet.forEach(res => {
         try { res.write(raw); }
-        catch { sseSet.delete(res); }
+        catch { sessao.sseSet.delete(res); }
     });
 }
 
 // ── SSE subscription ──────────────────────────────────────────────────────────
-export function addSSE(res) {
-    sseSet.add(res);
-    res.on('close', () => sseSet.delete(res));
+export function addSSE(sessao, res) {
+    sessao.sseSet.add(res);
+    res.on('close', () => sessao.sseSet.delete(res));
     // Estado imediato para o cliente que acabou de conectar
-    res.write(`event: status\ndata: ${JSON.stringify({ status, qr: qrBase64 })}\n\n`);
-    if (chatMap.size > 0) {
-        res.write(`event: chats\ndata: ${JSON.stringify(getChats())}\n\n`);
+    res.write(`event: status\ndata: ${JSON.stringify({ status: sessao.status, qr: sessao.qrBase64 })}\n\n`);
+    if (sessao.chatMap.size > 0) {
+        res.write(`event: chats\ndata: ${JSON.stringify(getChats(sessao))}\n\n`);
     }
 }
 
 // ── Leitura de estado ─────────────────────────────────────────────────────────
-export const getStatus = () => ({ status, qr: qrBase64 });
-export const getConfig = () => ({ ...config });
-export const setConfig = (opts) => { Object.assign(config, opts); };
+export const getStatus = (sessao) => ({ status: sessao.status, qr: sessao.qrBase64 });
+export const getConfig = (sessao) => ({ ...sessao.config });
+export const setConfig = (sessao, opts) => { Object.assign(sessao.config, opts); };
 
-export const getChats = () =>
-    [...chatMap.values()]
+export const getChats = (sessao) =>
+    [...sessao.chatMap.values()]
         .sort((a, b) => (b.ts || 0) - (a.ts || 0))
         .slice(0, 100);
 
-export const getMsgs = (jid, limit = 50) => {
-    const key = canonJid(jid);
-    return (msgMap.get(key) || msgMap.get(jid) || [])
+export const getMsgs = (sessao, jid, limit = 50) => {
+    const key = canonJid(sessao, jid);
+    return (sessao.msgMap.get(key) || sessao.msgMap.get(jid) || [])
         .sort((a, b) => Number(a.messageTimestamp || 0) - Number(b.messageTimestamp || 0))
         .slice(-limit)
         .map(serializar);
 };
 
 // ── Conexão ───────────────────────────────────────────────────────────────────
-export async function conectar() {
-    if (sock) return;
+export async function conectar(sessao) {
+    if (sessao.sock) return;
 
-    status = 'connecting';
-    broadcast('status', { status });
+    sessao.status = 'connecting';
+    broadcast(sessao, 'status', { status: sessao.status });
 
     try {
-        const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
+        const { state, saveCreds } = await useMultiFileAuthState(sessao.pastaDaSessao);
 
-        sock = makeWASocket({
+        sessao.sock = makeWASocket({
             auth:                  state,
             printQRInTerminal:     false,
             logger,
@@ -86,85 +119,85 @@ export async function conectar() {
         });
 
         // ── Eventos de conexão ───────────────────────────────────────────────
-        sock.ev.on('connection.update', async (update) => {
+        sessao.sock.ev.on('connection.update', async (update) => {
             const { connection, lastDisconnect, qr } = update;
 
             if (qr) {
-                qrBase64 = await qrcode.toDataURL(qr);
-                status   = 'qr';
+                sessao.qrBase64 = await qrcode.toDataURL(qr);
+                sessao.status   = 'qr';
                 // Primeiro atualiza o status (esconde o spinner), depois envia o QR
-                broadcast('status', { status: 'qr' });
-                broadcast('qr',     { qr: qrBase64 });
+                broadcast(sessao, 'status', { status: 'qr' });
+                broadcast(sessao, 'qr',     { qr: sessao.qrBase64 });
             }
 
             if (connection === 'close') {
                 const code = lastDisconnect?.error?.output?.statusCode;
-                sock = null; qrBase64 = null; status = 'disconnected';
-                broadcast('status', { status });
+                sessao.sock = null; sessao.qrBase64 = null; sessao.status = 'disconnected';
+                broadcast(sessao, 'status', { status: sessao.status });
 
                 const sessaoInvalida = code === DisconnectReason.loggedOut
                                     || code === DisconnectReason.badSession;
 
                 if (sessaoInvalida) {
                     // Apaga credenciais antigas para forçar novo QR na próxima tentativa
-                    try { await fs.rm(AUTH_DIR, { recursive: true, force: true }); } catch {}
+                    try { await fs.rm(sessao.pastaDaSessao, { recursive: true, force: true }); } catch {}
                     console.log('[WA] Sessão inválida — credenciais removidas. Conecte novamente.');
                 } else {
                     console.log('[WA] Reconectando em 5s...');
-                    setTimeout(conectar, 5000);
+                    setTimeout(() => conectar(sessao), 5000);
                 }
             }
 
             if (connection === 'open') {
-                qrBase64 = null; status = 'connected';
-                broadcast('status', { status });
+                sessao.qrBase64 = null; sessao.status = 'connected';
+                broadcast(sessao, 'status', { status: sessao.status });
                 console.log('[WA] Conectado!');
             }
         });
 
-        sock.ev.on('creds.update', saveCreds);
+        sessao.sock.ev.on('creds.update', saveCreds);
 
         // ── Chats: carga inicial completa ────────────────────────────────────
-        sock.ev.on('chats.set', ({ chats = [] }) => {
+        sessao.sock.ev.on('chats.set', ({ chats = [] }) => {
             chats.forEach(c => {
                 if (!c.id) return;
-                const jid = canonJid(c.id);
-                chatMap.set(jid, {
+                const jid = canonJid(sessao, c.id);
+                sessao.chatMap.set(jid, {
                     jid,
-                    nome:     resolveNome(jid, null) || c.name || formatJid(jid),
+                    nome:     resolveNome(sessao, jid, null) || c.name || formatJid(jid),
                     naoLidas: c.unreadCount || 0,
                     ts:       Number(c.conversationTimestamp || 0),
                     lastMsg:  null,
                 });
             });
-            broadcast('chats', getChats());
+            broadcast(sessao, 'chats', getChats(sessao));
         });
 
         // ── Chats: novas conversas ou atualizações de nome/contagem ──────────
-        sock.ev.on('chats.upsert', (newChats) => {
+        sessao.sock.ev.on('chats.upsert', (newChats) => {
             newChats.forEach(c => {
                 if (!c.id) return;
-                const jid      = canonJid(c.id);
-                const existing = chatMap.get(jid);
-                chatMap.set(jid, {
+                const jid      = canonJid(sessao, c.id);
+                const existing = sessao.chatMap.get(jid);
+                sessao.chatMap.set(jid, {
                     jid,
-                    nome:     resolveNome(jid, null) || c.name || existing?.nome || formatJid(jid),
+                    nome:     resolveNome(sessao, jid, null) || c.name || existing?.nome || formatJid(jid),
                     naoLidas: c.unreadCount ?? existing?.naoLidas ?? 0,
                     ts:       Number(c.conversationTimestamp || existing?.ts || 0),
                     lastMsg:  existing?.lastMsg || null,
                 });
             });
-            broadcast('chats', getChats());
+            broadcast(sessao, 'chats', getChats(sessao));
         });
 
         // ── Histórico de mensagens (sync inicial) ────────────────────────────
-        sock.ev.on('messaging-history.set', ({ chats, messages }) => {
+        sessao.sock.ev.on('messaging-history.set', ({ chats, messages }) => {
             // Popula chatMap com chats do histórico (sempre — mesmo com toggle ativo)
             if (chats?.length) {
                 chats.forEach(c => {
                     if (!c.id) return;
-                    if (!chatMap.has(c.id)) {
-                        chatMap.set(c.id, {
+                    if (!sessao.chatMap.has(c.id)) {
+                        sessao.chatMap.set(c.id, {
                             jid:      c.id,
                             nome:     c.name || formatJid(c.id),
                             naoLidas: c.unreadCount || 0,
@@ -176,82 +209,82 @@ export async function conectar() {
             }
 
             // Mensagens históricas: ignora conteúdo se "somente mensagens novas"
-            if (!config.somenteMensagensNovas) {
+            if (!sessao.config.somenteMensagensNovas) {
                 for (const m of (messages || [])) {
                     const rawJid = m.key?.remoteJid;
                     if (!rawJid) continue;
-                    const jid = canonJid(rawJid);
+                    const jid = canonJid(sessao, rawJid);
 
-                    const arr = msgMap.get(jid) || [];
+                    const arr = sessao.msgMap.get(jid) || [];
                     if (!arr.find(x => x.key?.id === m.key?.id)) arr.push(m);
-                    msgMap.set(jid, arr);
+                    sessao.msgMap.set(jid, arr);
 
-                    const existing = chatMap.get(jid) || { jid, nome: resolveNome(jid, m.pushName) || formatJid(jid), naoLidas: 0, ts: 0 };
+                    const existing = sessao.chatMap.get(jid) || { jid, nome: resolveNome(sessao, jid, m.pushName) || formatJid(jid), naoLidas: 0, ts: 0 };
                     const ts = Number(m.messageTimestamp || 0);
                     if (ts >= existing.ts) {
-                        chatMap.set(jid, { ...existing, ts, lastMsg: serializar(m) });
+                        sessao.chatMap.set(jid, { ...existing, ts, lastMsg: serializar(m) });
                     }
                 }
             }
 
-            broadcast('chats', getChats());
+            broadcast(sessao, 'chats', getChats(sessao));
         });
 
-        sock.ev.on('chats.update', (updates) => {
+        sessao.sock.ev.on('chats.update', (updates) => {
             updates.forEach(u => {
-                const jid      = canonJid(u.id);
-                const existing = chatMap.get(jid);
+                const jid      = canonJid(sessao, u.id);
+                const existing = sessao.chatMap.get(jid);
                 if (existing) {
-                    chatMap.set(jid, {
+                    sessao.chatMap.set(jid, {
                         ...existing,
                         naoLidas: u.unreadCount ?? existing.naoLidas,
                         ts:       Number(u.conversationTimestamp || existing.ts),
                     });
                 }
             });
-            broadcast('chats', getChats());
+            broadcast(sessao, 'chats', getChats(sessao));
         });
 
         // ── Contatos: atualiza nomes e mapeamento LID↔phone ─────────────────
-        sock.ev.on('contacts.upsert', (contacts) => {
+        sessao.sock.ev.on('contacts.upsert', (contacts) => {
             contacts.forEach(c => {
                 if (!c.id) return;
-                const phoneJid = canonJid(c.id);
+                const phoneJid = canonJid(sessao, c.id);
                 const nome = c.name || c.notify || c.verifiedName;
 
                 // Mantém mapeamento LID → phone JID
                 if (c.lid && c.lid !== c.id) {
-                    lidToJid.set(c.lid, phoneJid);
+                    sessao.lidToJid.set(c.lid, phoneJid);
 
                     // Migra entrada @lid no chatMap para phone JID
-                    const chatLid = chatMap.get(c.lid);
-                    if (chatLid && !chatMap.has(phoneJid)) {
-                        chatMap.set(phoneJid, { ...chatLid, jid: phoneJid });
-                        chatMap.delete(c.lid);
+                    const chatLid = sessao.chatMap.get(c.lid);
+                    if (chatLid && !sessao.chatMap.has(phoneJid)) {
+                        sessao.chatMap.set(phoneJid, { ...chatLid, jid: phoneJid });
+                        sessao.chatMap.delete(c.lid);
                     }
                     // Migra mensagens @lid → phone JID
-                    const msgsLid = msgMap.get(c.lid);
-                    if (msgsLid && !msgMap.has(phoneJid)) {
-                        msgMap.set(phoneJid, msgsLid);
-                        msgMap.delete(c.lid);
+                    const msgsLid = sessao.msgMap.get(c.lid);
+                    if (msgsLid && !sessao.msgMap.has(phoneJid)) {
+                        sessao.msgMap.set(phoneJid, msgsLid);
+                        sessao.msgMap.delete(c.lid);
                     }
                 }
 
                 if (nome) {
-                    contactMap.set(phoneJid, nome);
-                    const chat = chatMap.get(phoneJid);
-                    if (chat) chatMap.set(phoneJid, { ...chat, nome });
+                    sessao.contactMap.set(phoneJid, nome);
+                    const chat = sessao.chatMap.get(phoneJid);
+                    if (chat) sessao.chatMap.set(phoneJid, { ...chat, nome });
                 }
             });
-            broadcast('chats', getChats());
+            broadcast(sessao, 'chats', getChats(sessao));
         });
 
         // ── Mensagens ────────────────────────────────────────────────────────
-        sock.ev.on('messages.upsert', async ({ messages, type }) => {
+        sessao.sock.ev.on('messages.upsert', async ({ messages, type }) => {
             for (const m of messages) {
                 const rawJid = m.key?.remoteJid;
                 if (!rawJid) continue;
-                const jid = canonJid(rawJid);
+                const jid = canonJid(sessao, rawJid);
 
                 // Baixa mídia (imagem e áudio apenas; vídeo pode ser grande)
                 const hasImage = !!m.message?.imageMessage;
@@ -260,7 +293,7 @@ export async function conectar() {
                     try {
                         const buffer = await downloadMediaMessage(
                             m, 'buffer', {},
-                            { logger, reuploadRequest: sock.updateMediaMessage }
+                            { logger, reuploadRequest: sessao.sock.updateMediaMessage }
                         );
                         const mime = m.message?.imageMessage?.mimetype
                             || m.message?.audioMessage?.mimetype
@@ -272,15 +305,15 @@ export async function conectar() {
                 }
 
                 // Guarda na memória
-                const arr = msgMap.get(jid) || [];
+                const arr = sessao.msgMap.get(jid) || [];
                 if (!arr.find(x => x.key?.id === m.key?.id)) arr.push(m);
                 if (arr.length > 200) arr.splice(0, arr.length - 200);
-                msgMap.set(jid, arr);
+                sessao.msgMap.set(jid, arr);
 
                 // Atualiza chat — resolve nome: catálogo > pushName > número
-                const existing = chatMap.get(jid) || { jid, nome: formatJid(jid), naoLidas: 0, ts: 0 };
-                const nomeResolvido = resolveNome(jid, !m.key?.fromMe ? (m.pushName || null) : null);
-                chatMap.set(jid, {
+                const existing = sessao.chatMap.get(jid) || { jid, nome: formatJid(jid), naoLidas: 0, ts: 0 };
+                const nomeResolvido = resolveNome(sessao, jid, !m.key?.fromMe ? (m.pushName || null) : null);
+                sessao.chatMap.set(jid, {
                     ...existing,
                     nome:    nomeResolvido || existing.nome,
                     ts:      Number(m.messageTimestamp || existing.ts),
@@ -289,90 +322,87 @@ export async function conectar() {
             }
 
             if (type === 'notify') {
-                messages.forEach(m => broadcast('mensagem', serializar(m)));
-                broadcast('chats', getChats());
+                messages.forEach(m => broadcast(sessao, 'mensagem', serializar(m)));
+                broadcast(sessao, 'chats', getChats(sessao));
             }
         });
 
     } catch (err) {
         console.error('[WA] Erro ao iniciar:', err.message);
-        sock = null; status = 'disconnected';
-        broadcast('status', { status });
+        sessao.sock = null; sessao.status = 'disconnected';
+        broadcast(sessao, 'status', { status: sessao.status });
     }
 }
 
 // ── Desconexão ────────────────────────────────────────────────────────────────
-export async function desconectar() {
-    if (sock) {
-        try { await sock.logout(); } catch {}
-        sock = null;
+export async function desconectar(sessao) {
+    if (sessao.sock) {
+        try { await sessao.sock.logout(); } catch {}
+        sessao.sock = null;
     }
     // Remove credenciais para que a próxima conexão gere novo QR
-    try { await fs.rm(AUTH_DIR, { recursive: true, force: true }); } catch {}
-    status = 'disconnected'; qrBase64 = null;
-    chatMap.clear(); msgMap.clear();
-    broadcast('status', { status });
+    try { await fs.rm(sessao.pastaDaSessao, { recursive: true, force: true }); } catch {}
+    sessao.status = 'disconnected'; sessao.qrBase64 = null;
+    sessao.chatMap.clear(); sessao.msgMap.clear();
+    broadcast(sessao, 'status', { status: sessao.status });
     console.log('[WA] Desconectado — credenciais removidas.');
 }
 
 // ── Fila de envio em lote ─────────────────────────────────────────────────────
-const loteQueue = [];
-let loteProcessando = false;
-
-export async function enfileirarLote(items) {
-    loteQueue.push(...items);
-    if (!loteProcessando) _processarLote();
+export async function enfileirarLote(sessao, items) {
+    sessao.loteQueue.push(...items);
+    if (!sessao.loteProcessando) _processarLote(sessao);
     return { enfileirados: items.length };
 }
 
-export function getFilaStatus() {
-    return { pendentes: loteQueue.length, processando: loteProcessando };
+export function getFilaStatus(sessao) {
+    return { pendentes: sessao.loteQueue.length, processando: sessao.loteProcessando };
 }
 
-async function _processarLote() {
-    loteProcessando = true;
-    while (loteQueue.length > 0) {
-        const item = loteQueue.shift();
+async function _processarLote(sessao) {
+    sessao.loteProcessando = true;
+    while (sessao.loteQueue.length > 0) {
+        const item = sessao.loteQueue.shift();
         try {
-            await enviar(item.jid, item.texto);
+            await enviar(sessao, item.jid, item.texto);
             if (item.onSuccess) await item.onSuccess().catch(err => console.error('onSuccess falhou:', err));
         } catch (e) {
             try {
                 if (item.onError) await item.onError(e.message);
             } catch (e2) { console.error('onError falhou:', e2); }
         }
-        if (loteQueue.length > 0) {
+        if (sessao.loteQueue.length > 0) {
             await new Promise(r => setTimeout(r, 60000));
         }
     }
-    loteProcessando = false;
+    sessao.loteProcessando = false;
 }
 
 // ── Envio ─────────────────────────────────────────────────────────────────────
-export async function enviar(jid, texto) {
-    if (!sock || status !== 'connected') throw new Error('WhatsApp não conectado.');
+export async function enviar(sessao, jid, texto) {
+    if (!sessao.sock || sessao.status !== 'connected') throw new Error('WhatsApp não conectado.');
 
-    const msg = await sock.sendMessage(jid, { text: texto });
-    const arr = msgMap.get(jid) || [];
-    arr.push(msg); msgMap.set(jid, arr);
+    const msg = await sessao.sock.sendMessage(jid, { text: texto });
+    const arr = sessao.msgMap.get(jid) || [];
+    arr.push(msg); sessao.msgMap.set(jid, arr);
 
     const s = serializar(msg);
-    const c = chatMap.get(jid) || { jid, nome: formatJid(jid), naoLidas: 0, ts: 0 };
-    chatMap.set(jid, { ...c, ts: s.timestamp, lastMsg: s });
-    broadcast('chats', getChats());
+    const c = sessao.chatMap.get(jid) || { jid, nome: formatJid(jid), naoLidas: 0, ts: 0 };
+    sessao.chatMap.set(jid, { ...c, ts: s.timestamp, lastMsg: s });
+    broadcast(sessao, 'chats', getChats(sessao));
     return s;
 }
 
 // ── Download de mídia sob demanda ─────────────────────────────────────────────
-export async function baixarMedia(jid, msgId) {
-    if (!sock) throw new Error('WhatsApp não conectado.');
-    const msgs = msgMap.get(jid) || [];
+export async function baixarMedia(sessao, jid, msgId) {
+    if (!sessao.sock) throw new Error('WhatsApp não conectado.');
+    const msgs = sessao.msgMap.get(jid) || [];
     const m = msgs.find(x => x.key?.id === msgId);
     if (!m) throw new Error('Mensagem não encontrada na memória.');
 
     const buffer = await downloadMediaMessage(
         m, 'buffer', {},
-        { logger, reuploadRequest: sock.updateMediaMessage }
+        { logger, reuploadRequest: sessao.sock.updateMediaMessage }
     );
 
     const vid = m.message?.videoMessage;
@@ -386,22 +416,22 @@ export async function baixarMedia(jid, msgId) {
 }
 
 // ── Nova conversa ─────────────────────────────────────────────────────────────
-export async function iniciarConversa(telefone) {
-    if (!sock || status !== 'connected') throw new Error('WhatsApp não conectado.');
+export async function iniciarConversa(sessao, telefone) {
+    if (!sessao.sock || sessao.status !== 'connected') throw new Error('WhatsApp não conectado.');
 
     const num = telefone.replace(/\D/g, '');
     if (!num) throw new Error('Número inválido.');
 
     // Verifica se existe no WhatsApp
-    const [result] = await sock.onWhatsApp(num);
+    const [result] = await sessao.sock.onWhatsApp(num);
     if (!result?.exists) throw new Error('Número não encontrado no WhatsApp.');
 
     const jid = result.jid;
-    if (!chatMap.has(jid)) {
-        chatMap.set(jid, { jid, nome: formatJid(jid), naoLidas: 0, ts: Math.floor(Date.now() / 1000), lastMsg: null });
-        broadcast('chats', getChats());
+    if (!sessao.chatMap.has(jid)) {
+        sessao.chatMap.set(jid, { jid, nome: formatJid(jid), naoLidas: 0, ts: Math.floor(Date.now() / 1000), lastMsg: null });
+        broadcast(sessao, 'chats', getChats(sessao));
     }
-    return { jid, nome: chatMap.get(jid).nome };
+    return { jid, nome: sessao.chatMap.get(jid).nome };
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -470,16 +500,16 @@ function serializar(m) {
 }
 
 // Resolve LID → phone JID; normaliza sufixo de device (:0, :5 …)
-function canonJid(jid) {
+function canonJid(sessao, jid) {
     if (!jid) return jid;
     // LID → resolve para phone JID se tivermos o mapeamento
-    if (jid.endsWith('@lid')) return lidToJid.get(jid) || jid;
+    if (jid.endsWith('@lid')) return sessao.lidToJid.get(jid) || jid;
     // Remove sufixo de dispositivo: 5521999@s.whatsapp.net (já normalizado)
     try { return jidNormalizedUser(jid); } catch { return jid; }
 }
 
-function resolveNome(jid, pushName) {
-    return contactMap.get(jid) || (jid.endsWith('@lid') ? contactMap.get(lidToJid.get(jid) || '') : null) || pushName || null;
+function resolveNome(sessao, jid, pushName) {
+    return sessao.contactMap.get(jid) || (jid.endsWith('@lid') ? sessao.contactMap.get(sessao.lidToJid.get(jid) || '') : null) || pushName || null;
 }
 
 function formatJid(jid = '') {

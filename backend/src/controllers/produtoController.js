@@ -18,8 +18,8 @@ export const getProdutos = async (req, res) => {
 };
 
 export const criarProduto = async (req, res) => {
-    const {idOrganizacao, idUsuario, nomeProduto, idProduto
-        , descricaoProduto, precoProduto, quantidadeProduto, quantidadeMinimaProduto, criticoProduto, } = req.body;
+    const { nomeProduto, descricaoProduto, precoProduto, quantidadeProduto, quantidadeMinimaProduto } = req.body;
+    const idOrganizacao = req.usuario.idOrganizacao;
 
     try{
         const result = await pool.query(

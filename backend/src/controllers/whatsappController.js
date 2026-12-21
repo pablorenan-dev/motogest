@@ -14,32 +14,35 @@ pool.query(`CREATE TABLE IF NOT EXISTS log_envio_whatsapp (
     createdat TIMESTAMPTZ DEFAULT NOW()
 )`).catch(console.error);
 
+// Cada oficina usa a própria sessão do WhatsApp, a do token de quem está logado
+const sessaoDe = (req) => wa.pegarSessao(req.usuario.idOrganizacao);
+
 export const sse = (req, res) => {
     res.setHeader('Content-Type',  'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Connection',    'keep-alive');
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.flushHeaders();
-    wa.addSSE(res);
+    wa.addSSE(sessaoDe(req), res);
     // Heartbeat a cada 25s para manter a conexão viva
     const hb = setInterval(() => { try { res.write(':ping\n\n'); } catch { clearInterval(hb); } }, 25000);
     res.on('close', () => clearInterval(hb));
 };
 
-export const status      = (_req, res) => res.json(wa.getStatus());
-export const chats       = (_req, res) => res.json(wa.getChats());
+export const status      = (req, res) => res.json(wa.getStatus(sessaoDe(req)));
+export const chats       = (req, res) => res.json(wa.getChats(sessaoDe(req)));
 
 export const mensagens   = (req, res) => {
     const { jid } = req.params;
     const limit   = parseInt(req.query.limit) || 50;
-    res.json(wa.getMsgs(decodeURIComponent(jid), limit));
+    res.json(wa.getMsgs(sessaoDe(req), decodeURIComponent(jid), limit));
 };
 
 export const enviar = async (req, res) => {
     const { jid, texto } = req.body;
     if (!jid || !texto) return res.status(400).json({ error: 'jid e texto são obrigatórios.' });
     try {
-        const msg = await wa.enviar(jid, texto);
+        const msg = await wa.enviar(sessaoDe(req), jid, texto);
         res.json({ ok: true, mensagem: msg });
     } catch (e) {
         res.status(500).json({ error: e.message });
@@ -49,7 +52,7 @@ export const enviar = async (req, res) => {
 export const baixarMedia = async (req, res) => {
     const { jid, msgId } = req.params;
     try {
-        const { buffer, mime, filename } = await wa.baixarMedia(decodeURIComponent(jid), msgId);
+        const { buffer, mime, filename } = await wa.baixarMedia(sessaoDe(req), decodeURIComponent(jid), msgId);
         res.setHeader('Content-Type', mime);
         res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
         res.send(buffer);
@@ -62,39 +65,40 @@ export const iniciarConversa = async (req, res) => {
     const { telefone } = req.body;
     if (!telefone) return res.status(400).json({ error: 'telefone é obrigatório.' });
     try {
-        const resultado = await wa.iniciarConversa(telefone);
+        const resultado = await wa.iniciarConversa(sessaoDe(req), telefone);
         res.json({ ok: true, ...resultado });
     } catch (e) {
         res.status(400).json({ error: e.message });
     }
 };
 
-export const getConfiguracao = (_req, res) => res.json(wa.getConfig());
+export const getConfiguracao = (req, res) => res.json(wa.getConfig(sessaoDe(req)));
 
 export const setConfiguracao = (req, res) => {
     const { somenteMensagensNovas } = req.body;
     if (typeof somenteMensagensNovas !== 'boolean')
         return res.status(400).json({ error: 'somenteMensagensNovas deve ser boolean.' });
-    wa.setConfig({ somenteMensagensNovas });
-    res.json({ ok: true, config: wa.getConfig() });
+    wa.setConfig(sessaoDe(req), { somenteMensagensNovas });
+    res.json({ ok: true, config: wa.getConfig(sessaoDe(req)) });
 };
 
-export const conectar = async (_req, res) => {
+export const conectar = async (req, res) => {
     try {
-        await wa.conectar();
+        await wa.conectar(sessaoDe(req));
         res.json({ ok: true });
     } catch (e) {
         res.status(500).json({ error: e.message });
     }
 };
 
-export const desconectar = async (_req, res) => {
-    await wa.desconectar();
+export const desconectar = async (req, res) => {
+    await wa.desconectar(sessaoDe(req));
     res.json({ ok: true });
 };
 
 export const enviarLote = async (req, res) => {
-    const { contatos, mensagem, idServico, idOrganizacao } = req.body;
+    const { contatos, mensagem, idServico } = req.body;
+    const idOrganizacao = req.usuario.idOrganizacao;
     if (!contatos?.length || !mensagem) return res.status(400).json({ error: 'contatos e mensagem são obrigatórios.' });
 
     // Insere uma linha "pendente" imediatamente para cada contato
@@ -123,7 +127,7 @@ export const enviarLote = async (req, res) => {
     }));
 
     try {
-        const result = await wa.enfileirarLote(items);
+        const result = await wa.enfileirarLote(sessaoDe(req), items);
         res.json({ ok: true, ...result });
     } catch (e) {
         res.status(500).json({ error: e.message });
@@ -131,8 +135,7 @@ export const enviarLote = async (req, res) => {
 };
 
 export const getLogs = async (req, res) => {
-    const { idOrganizacao } = req.query;
-    if (!idOrganizacao) return res.status(400).json({ error: 'idOrganizacao é obrigatório.' });
+    const idOrganizacao = req.usuario.idOrganizacao;
     try {
         const result = await pool.query(
             `SELECT * FROM log_envio_whatsapp WHERE idorganizacao = $1 ORDER BY createdat DESC LIMIT 200`,
@@ -145,4 +148,4 @@ export const getLogs = async (req, res) => {
     }
 };
 
-export const getFilaStatus = (_req, res) => res.json(wa.getFilaStatus());
+export const getFilaStatus = (req, res) => res.json(wa.getFilaStatus(sessaoDe(req)));

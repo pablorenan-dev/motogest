@@ -50,10 +50,11 @@ export const getServicos = async (req, res) => {
 };
 
 export const criarServico = async (req, res) => {
-    const { nomeServico, descricaoServico, statusServico, prioridade, dataEntrada, dataConclusao, valorServico, observacoes, idOrganizacao } = req.body;
+    const { nomeServico, descricaoServico, statusServico, prioridade, dataEntrada, dataConclusao, valorServico, observacoes } = req.body;
+    const idOrganizacao = req.usuario.idOrganizacao;
 
-    if (!nomeServico || !idOrganizacao) {
-        return res.status(400).json({ error: 'nomeServico e idOrganizacao são obrigatórios.' });
+    if (!nomeServico) {
+        return res.status(400).json({ error: 'nomeServico é obrigatório.' });
     }
 
     try {

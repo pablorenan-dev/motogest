@@ -39,10 +39,11 @@ export const getContatos = async (req, res) => {
 };
 
 export const criarContato = async (req, res) => {
-    const { nomeContato, telefoneContato, emailContato, idOrganizacao } = req.body;
+    const { nomeContato, telefoneContato, emailContato } = req.body;
+    const idOrganizacao = req.usuario.idOrganizacao;
 
-    if (!nomeContato || !idOrganizacao) {
-        return res.status(400).json({ error: 'Nome do contato e idOrganizacao são obrigatórios.' });
+    if (!nomeContato) {
+        return res.status(400).json({ error: 'Nome do contato é obrigatório.' });
     }
 
     try {

@@ -42,10 +42,11 @@ export const getCompras = async (req, res) => {
 };
 
 export const criarCompra = async (req, res) => {
-    const { idOrganizacao, nomeFornecedor, observacoes, itens } = req.body;
+    const { nomeFornecedor, observacoes, itens } = req.body;
+    const idOrganizacao = req.usuario.idOrganizacao;
 
-    if (!idOrganizacao || !itens || itens.length === 0) {
-        return res.status(400).json({ error: 'idOrganizacao e itens são obrigatórios.' });
+    if (!itens || itens.length === 0) {
+        return res.status(400).json({ error: 'itens são obrigatórios.' });
     }
 
     const client = await pool.connect();
@@ -65,8 +66,8 @@ export const criarCompra = async (req, res) => {
 
         for (const item of itens) {
             const produtoExiste = await client.query(
-                'SELECT 1 FROM produto WHERE idproduto = $1',
-                [item.idProduto]
+                'SELECT 1 FROM produto WHERE idproduto = $1 AND idorganizacao = $2',
+                [item.idProduto, idOrganizacao]
             );
 
             if (produtoExiste.rows.length === 0) {

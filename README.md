@@ -24,6 +24,7 @@ motogest/
 │   ├── chats.html             # Mensagens WhatsApp (layout três painéis)
 │   ├── configuracoes.html     # Conexão WhatsApp via QR, conta e logout
 │   ├── app.js                 # Funções compartilhadas (auth guard, fetchAutenticado)
+│   ├── demo.js                # Modo demonstração (dados inventados, só no navegador)
 │   └── style.css              # Estilos globais
 └── backend/
     ├── src/
@@ -36,6 +37,12 @@ motogest/
     ├── app.js                  # Configuração Express + registro de rotas
     └── src/server.js           # Entry point
 ```
+
+---
+
+## 🧪 Demonstração
+
+Abra `login.html?demo=1` ou clique em "Entrar na demonstração" no login. Os dados são inventados e ficam só no navegador: nada chega na API nem no banco. A lógica fica no `frontend-provisorio/demo.js`.
 
 ---
 
@@ -118,6 +125,23 @@ const r = await fetch(`${API_URL}/produtos/${idOrganizacao}`);
 const r = await fetchAutenticado(`${API_URL}/produtos/${idOrganizacao}`);
 ```
 
+### Cada organização só mexe no que é dela
+
+O backend pega a organização do token (`req.usuario.idOrganizacao`), nunca do que o navegador mandou. As rotas usam o `middlewares/conferirOrganizacao.js`:
+
+- `:idOrganizacao` diferente da do token responde `403`.
+- Id de um registro de outra organização responde `404`, igual a um que não existe.
+
+Rota nova com id na URL precisa da mesma linha no arquivo de rotas:
+
+```js
+router.param('idMoto', conferirRegistro('moto', 'idmoto'));
+```
+
+### Senhas
+
+São salvas com hash (`bcrypt`), pelo `services/senhaService.js`. Quando o servidor liga, as senhas antigas em texto puro são convertidas sozinhas, e as pessoas continuam entrando com a mesma senha.
+
 ### Guard de rota no frontend
 
 O `app.js` verifica se há token ao carregar qualquer página protegida. Páginas públicas: `login.html` e `register.html`.
@@ -136,19 +160,10 @@ const idOrganizacao = usuario.idOrganizacao;
 - Colunas no banco em **letras minúsculas** (padrão PostgreSQL sem aspas duplas).
 - `criticoproduto` é calculado automaticamente pelo banco quando `quantidade <= quantidadeMinima`.
 - Venda e compra atualizam o estoque via transação — se qualquer item falhar, nada é salvo.
-- A integração WhatsApp usa a biblioteca Baileys (cliente não-oficial do WhatsApp Web). Credenciais são salvas em `.whatsapp-auth/` e persistem entre reinicializações.
+- A integração WhatsApp usa a biblioteca Baileys (cliente não-oficial do WhatsApp Web). Cada organização tem a própria conexão, e as credenciais são salvas em `.whatsapp-auth/<idOrganizacao>/` e persistem entre reinicializações.
 - Mensagens e chats do WhatsApp são armazenados **em memória** — reiniciar o backend limpa o histórico em cache (as credenciais de conexão permanecem).
 - As tabelas de junção `servico_moto`, `servico_contato` e `servico_produto` usam colunas `TEXT` para os IDs, pois o Supabase cria algumas tabelas com UUID e outras com INTEGER — o cast `::text` nas queries garante compatibilidade.
 - A tabela `log_envio_whatsapp` é criada automaticamente pelo backend na primeira inicialização (requer permissão DDL no banco). Se o Supabase bloquear o `CREATE TABLE`, crie manualmente via SQL Editor.
-
----
-
-## 🧪 Dados de teste
-
-| Campo | Valor |
-|-------|-------|
-| Email | `admin@admin.com` |
-| Senha | `admin` |
 
 ---
 
@@ -163,7 +178,7 @@ Base URL: `http://localhost:3001/api`
 #### `POST /auth/login`
 
 ```json
-{ "emailUsuario": "admin@admin.com", "senhaUsuario": "admin" }
+{ "emailUsuario": "joao@email.com", "senhaUsuario": "minhasenha" }
 ```
 
 **Resposta `200`:**
@@ -173,8 +188,8 @@ Base URL: `http://localhost:3001/api`
   "token": "eyJ...",
   "usuario": {
     "idUsuario": "uuid",
-    "nomeUsuario": "Admin",
-    "emailUsuario": "admin@admin.com",
+    "nomeUsuario": "João",
+    "emailUsuario": "joao@email.com",
     "idOrganizacao": "uuid-da-org"
   }
 }
@@ -256,8 +271,7 @@ Cria organização e usuário em uma única transação e retorna o token (já e
   "descricaoProduto": "Corrente 428 para motos 150cc",
   "precoProduto": 89.90,
   "quantidadeProduto": 5,
-  "quantidadeMinimaProduto": 2,
-  "idOrganizacao": "uuid-da-org"
+  "quantidadeMinimaProduto": 2
 }
 ```
 
@@ -312,8 +326,7 @@ Cria organização e usuário em uma única transação e retorna o token (já e
   "statusServico": "aguardando",
   "prioridade": "normal",
   "valorServico": 120.00,
-  "observacoes": "Cliente prefere horário da tarde",
-  "idOrganizacao": "uuid-da-org"
+  "observacoes": "Cliente prefere horário da tarde"
 }
 ```
 
@@ -338,7 +351,6 @@ Cria organização e usuário em uma única transação e retorna o token (já e
 **Body POST:**
 ```json
 {
-  "idOrganizacao": "uuid-da-org",
   "idServico": "uuid-do-servico",
   "observacoes": "Venda balcão",
   "itens": [
@@ -375,7 +387,7 @@ O SSE aceita o token via query param: `?token=...` (necessário pois `EventSourc
 | `GET` | `/whatsapp/media/:jid/:msgId` | Download de mídia (vídeo, documento) |
 | `POST` | `/whatsapp/enviar` | Envia mensagem de texto |
 | `POST` | `/whatsapp/enviar-lote` | Enfileira envio em massa (1 msg/min em background) |
-| `GET` | `/whatsapp/logs?idOrganizacao=...` | Histórico de envios com status pendente/enviado/erro |
+| `GET` | `/whatsapp/logs` | Histórico de envios com status pendente/enviado/erro |
 | `GET` | `/whatsapp/fila-status` | Quantidade de mensagens pendentes na fila |
 | `POST` | `/whatsapp/iniciar` | Inicia nova conversa por número de telefone |
 | `POST` | `/whatsapp/conectar` | Inicia conexão (gera QR se necessário) |
@@ -402,7 +414,6 @@ O SSE aceita o token via query param: `?token=...` (necessário pois `EventSourc
 {
   "mensagem": "Sua moto está pronta para retirada!",
   "idServico": "uuid-do-servico",
-  "idOrganizacao": "uuid-da-org",
   "contatos": [
     { "jid": "5551999999999@s.whatsapp.net", "nome": "João" }
   ]
