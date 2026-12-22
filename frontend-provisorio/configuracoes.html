@@ -116,7 +116,7 @@
                 <div class="config-btn-row" style="margin-top:8px">
                     <button class="btn-confirm" onclick="salvarConta()" style="max-width:160px">Salvar</button>
                 </div>
-                <p class="config-hint" id="conf-msg" style="display:none;color:#2d9e6b">Salvo com sucesso!</p>
+                <p class="config-hint" id="conf-msg" style="display:none"></p>
             </div>
         </div>
 
@@ -139,8 +139,9 @@
                     <input type="password" placeholder="••••••••" id="conf-senha-nova">
                 </div>
                 <div class="config-btn-row" style="margin-top:8px">
-                    <button class="btn-confirm" onclick="alert('Endpoint de senha ainda não implementado no backend.')" style="max-width:160px">Alterar senha</button>
+                    <button class="btn-confirm" onclick="alterarSenha()" style="max-width:160px">Alterar senha</button>
                 </div>
+                <p class="config-hint" id="conf-senha-msg" style="display:none"></p>
             </div>
         </div>
 
@@ -159,7 +160,7 @@
     </main>
 
     <script>
-    const API   = 'http://localhost:3001/api';
+    const API   = 'https://motogest-hnz8.onrender.com/api';
     const token = localStorage.getItem('token');
     if (!token) window.location.href = 'login.html';
 
@@ -259,10 +260,88 @@
     }
 
     // ── Conta ─────────────────────────────────────────────────────────────────
-    function salvarConta() {
-        // Backend ainda não tem endpoint para isso
-        document.getElementById('conf-msg').style.display = 'block';
-        setTimeout(() => document.getElementById('conf-msg').style.display = 'none', 3000);
+    // Mostra o resultado embaixo do botão: verde se deu certo, vermelho se deu erro
+    function mostrarResultado(idDoAviso, texto, deuCerto) {
+        const aviso = document.getElementById(idDoAviso);
+        aviso.textContent = texto;
+        aviso.style.color = deuCerto ? '#2d9e6b' : '#dc2626';
+        aviso.style.display = 'block';
+    }
+
+    // Manda os dados da conta pro servidor. Devolve o texto do erro, ou null se deu certo
+    async function enviarDadosDaConta(dados) {
+        const { usuario } = JSON.parse(localStorage.getItem('usuarioLogado'));
+
+        try {
+            const resposta = await fetch(`${API}/usuarios/${usuario.idUsuario}`, {
+                method: 'PUT',
+                headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify(dados)
+            });
+            const resultado = await resposta.json();
+
+            if (!resposta.ok) {
+                return resultado.error || 'Não foi possível salvar.';
+            }
+            return null;
+        } catch (error) {
+            console.log(error);
+            return 'Erro de conexão. Tente de novo.';
+        }
+    }
+
+    async function salvarConta() {
+        const nome  = document.getElementById('conf-nome').value.trim();
+        const email = document.getElementById('conf-email').value.trim();
+
+        if (!nome || !email) {
+            mostrarResultado('conf-msg', 'Preencha o nome e o e-mail.', false);
+            return;
+        }
+
+        const erro = await enviarDadosDaConta({ nomeUsuario: nome, emailUsuario: email });
+        if (erro) {
+            mostrarResultado('conf-msg', erro, false);
+            return;
+        }
+
+        // Atualiza também o que ficou guardado no navegador desde o login
+        const salvo = JSON.parse(localStorage.getItem('usuarioLogado'));
+        salvo.usuario.nomeUsuario  = nome;
+        salvo.usuario.emailUsuario = email;
+        localStorage.setItem('usuarioLogado', JSON.stringify(salvo));
+        mostrarResultado('conf-msg', 'Salvo com sucesso!', true);
+    }
+
+    async function alterarSenha() {
+        const campoAtual = document.getElementById('conf-senha-atual');
+        const campoNova  = document.getElementById('conf-senha-nova');
+
+        if (!campoAtual.value || !campoNova.value) {
+            mostrarResultado('conf-senha-msg', 'Preencha a senha atual e a nova.', false);
+            return;
+        }
+        if (campoNova.value.length < 4) {
+            mostrarResultado('conf-senha-msg', 'A nova senha deve ter ao menos 4 caracteres.', false);
+            return;
+        }
+
+        // O servidor pede nome e e-mail junto, então vão os que já estão salvos
+        const { usuario } = JSON.parse(localStorage.getItem('usuarioLogado'));
+        const erro = await enviarDadosDaConta({
+            nomeUsuario:  usuario.nomeUsuario,
+            emailUsuario: usuario.emailUsuario,
+            senhaAtual:   campoAtual.value,
+            senhaUsuario: campoNova.value
+        });
+        if (erro) {
+            mostrarResultado('conf-senha-msg', erro, false);
+            return;
+        }
+
+        campoAtual.value = '';
+        campoNova.value  = '';
+        mostrarResultado('conf-senha-msg', 'Senha alterada com sucesso!', true);
     }
 
     // ── Org name no sidebar ───────────────────────────────────────────────────
